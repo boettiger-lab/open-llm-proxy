@@ -15,10 +15,13 @@ See [Releases](README.md#releases) for how a release is cut.
   `(openrouter)`, such as `MiMo V2.6 Flash (openrouter)`, and the benchmark-paid models,
   which had no label, now have one.
 - **`gpt-oss` and `gemma-small` leave the public tier.** They stay in `benchmark-free`.
-- **Thinking models list `reasoning_toggle: true` (#214).** Every model in the `models` map
-  with a thinking switch in `thinking_models` now carries it in `/v1/models` settings, so
-  glen shows its 🧠 on/off toggle. Its default is left unset, so glen starts it on, as these
-  models already ran. A model that later gets reasoning levels drops the toggle.
+- **`reasoning_toggle` is derived from `thinking_models` (#214).** `/v1/models` lists
+  `settings.reasoning_toggle: true` for every model whose listed route has it in
+  `thinking_models`, discovered models included, so glen shows its 🧠 on/off toggle. The
+  toggle is not written in the `models` map any more; a hand-set value there still wins
+  (`false` hides it), and a model with reasoning levels drops it. Its default is left unset,
+  so glen starts it on, as these models already ran. `qwen3.6-35b-a3b` on nimbus (Qwen3
+  reasoning parser) gains its `enable_thinking` switch.
 
 ### Removed
 - **The shared `proxy-key` and the `no-harness` key are retired (#204).** The NRP
