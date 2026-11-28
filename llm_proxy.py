@@ -993,6 +993,11 @@ def model_levels(provider_name: str, model: str) -> list:
     return [lvl for lvl in REASONING_LEVELS if lvl in table]
 
 
+def model_has_thinking_switch(provider_name: str, model: str) -> bool:
+    """True if `provider_name` translates `enable_thinking` for `model`."""
+    return bool(((PROVIDERS.get(provider_name) or {}).get("thinking_models") or {}).get(model))
+
+
 def resolve_reasoning_level(request):
     """(level, source) for a request (#214). A client's `reasoning_level` wins;
     with none, the model's default applies only if the client sent no raw
@@ -1029,6 +1034,11 @@ def tier_model_list(tier) -> list:
             settings["reasoning_levels"] = levels
             if default_level in levels:
                 settings["reasoning_level"] = default_level
+        elif model_has_thinking_switch(provider, mid):
+            # The on/off toggle, from the listed route's `thinking_models`, the same
+            # table that translates `enable_thinking`. A hand-set value wins
+            # (false hides it).
+            settings.setdefault("reasoning_toggle", True)
         if context:
             entry["context_length"] = context
         if settings:

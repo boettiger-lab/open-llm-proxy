@@ -3007,7 +3007,8 @@ def test_model_settings_in_models_list():
         "label": "DeepSeek", "max_tokens": 16384, "reasoning_toggle": True}
     assert listed["qwen3"]["settings"]["future_knob"] == 1
     p.MODEL_SETTINGS = {}
-    assert "settings" not in p.tier_model_list("public")[0]
+    # with no hand settings, only the toggle derived from thinking_models is left
+    assert p.tier_model_list("public")[0]["settings"] == {"reasoning_toggle": True}
 
 
 def test_shipped_model_settings_cover_listed_models():
@@ -3288,7 +3289,7 @@ def test_models_list_carries_context_length_outside_settings():
                                "fetched_iso": "", "context": {"deepseek-nimbus": 350000}}
         p.MODEL_SETTINGS["deepseek-nimbus"] = {"label": "x", "context_length": 7}
         entry = next(m for m in p.tier_model_list("public") if m["id"] == "deepseek-nimbus")
-        assert entry["context_length"] == 7 and entry["settings"] == {"label": "x"}
+        assert entry["context_length"] == 7 and entry["settings"] == {"label": "x", "reasoning_toggle": True}
     finally:
         del os.environ["PROXY_KEYS_EXTRA"]
         p.SERVED.clear()
@@ -3428,3 +3429,27 @@ def test_wyoming_tier_never_offers_openrouter():
     finally:
         del os.environ["PROXY_KEYS_EXTRA"]
         _reload(PROXY_KEY="testkey")
+
+
+def test_models_list_derives_reasoning_toggle_from_thinking_models():
+    """`reasoning_toggle` comes from the listed route's `thinking_models`, not a
+    hand list: on for a model with a thinking switch (listed or discovered), absent
+    for one without, dropped for a model with levels, and a hand-set false wins."""
+    p = _reload(PROXY_KEY="testkey")
+    _served(p, nimbus={"qwen3.6-35b-a3b"}, nimbus3={"inkling-2-mini"},
+            nimbus2={"deepseek-nimbus"})
+    lst = {m["id"]: m for m in p.tier_model_list("public")}
+    for mid in ("deepseek-v4-flash", "kimi", "qwen3", "deepseek-nimbus", "qwen3.6-35b-a3b"):
+        assert lst[mid]["settings"]["reasoning_toggle"] is True, mid
+    for mid in ("minimax-m2", "inkling-2-mini", "deepseek-or"):   # no thinking switch
+        assert "reasoning_toggle" not in lst[mid].get("settings", {}), mid
+    # none is written by hand: the models map is not the source
+    assert not [m for m, s in p.MODEL_SETTINGS.items() if "reasoning_toggle" in s]
+    # a hand-set false hides it
+    p.MODEL_SETTINGS["kimi"] = dict(p.MODEL_SETTINGS["kimi"], reasoning_toggle=False)
+    kimi = next(m for m in p.tier_model_list("public") if m["id"] == "kimi")
+    assert kimi["settings"]["reasoning_toggle"] is False
+    # a model with levels gets the selector, not the toggle
+    p = _with_levels(p)
+    q = next(m for m in p.tier_model_list("public") if m["id"] == "qwen3")["settings"]
+    assert q["reasoning_levels"] == ["none", "high"] and "reasoning_toggle" not in q
