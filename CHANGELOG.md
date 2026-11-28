@@ -30,6 +30,11 @@ See [Releases](README.md#releases) for how a release is cut.
   accepts `PROXY_KEY` where a deployment sets it (the parked cirrus manifests do).
 
 ### Added
+- **A `wyoming` tier with no OpenRouter models (#219).** The wyoming app must never offer an
+  OpenRouter model, and `public` now lists `deepseek-or`. The new tier is the public list
+  without it, with the same DSE `auto` providers, default (`deepseek-v4-flash`), limits and
+  budgets. wyoming's key moves from `public/wyoming` to `wyoming/wyoming` in
+  `open-llm-proxy-client-keys`; the key itself is unchanged.
 - **`inkling-2-mini` on the DSE `nimbus3` host, for the benchmark.** A new provider,
   `nimbus3` (`vllm-nimbus3.carlboettiger.info`, the same `NIMBUS_API_KEY` as the other DSE
   hosts), serves `inkling-2-mini`. Like the other DSE hosts, its served models are
