@@ -3402,3 +3402,29 @@ def test_handler_passes_content_length_to_request_row():
         asyncio.run(p.proxy_chat(req, _FakeRequest(), authorization="Bearer testkey"))
     rows = [e for e in p._log_buffer if e.get("type") == "request"]
     assert rows[-1]["request_bytes"] == 321 and rows[-1]["input_chars"] == 2
+
+
+def test_wyoming_tier_never_offers_openrouter():
+    """wyoming must never offer an OpenRouter model (#219): its tier is public's
+    list minus deepseek-or, with public's DSE auto providers and default, and a
+    call for an OpenRouter id is refused."""
+    import asyncio
+    os.environ["PROXY_KEYS_EXTRA"] = "wyoming/wyoming:k-wy"
+    try:
+        p = _reload(PROXY_KEY="testkey")
+        wy, pub = p.TIERS["wyoming"], p.TIERS["public"]
+        assert wy["default_model"] == "deepseek-v4-flash"
+        assert wy["auto"] == pub["auto"]
+        assert set(wy["models"]) == set(pub["models"]) - {"deepseek-or"}
+        lst = asyncio.run(p.list_models(authorization="Bearer k-wy"))
+        assert lst["tier"] == "wyoming"
+        assert not [m for m in lst["data"] if m["provider"].startswith("openrouter")]
+        for mid in ("deepseek-or", "deepseek/deepseek-v4.1-flash-1017", "z-ai/glm-5.3-flash"):
+            assert not p.model_in_tier(mid, "wyoming"), mid
+        # no fallback chain reaches an OpenRouter route either
+        for mid in wy["models"]:
+            assert not [r for r in p.fallback_routes(mid, "wyoming") if r[0].startswith("openrouter")]
+        assert p.BUDGETS["per_key"]["wyoming"] == p.BUDGETS["per_key"]["public"]
+    finally:
+        del os.environ["PROXY_KEYS_EXTRA"]
+        _reload(PROXY_KEY="testkey")
