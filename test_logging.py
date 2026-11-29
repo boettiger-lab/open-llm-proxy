@@ -2534,22 +2534,31 @@ def _chat(p, client_cls, **body):
         return asyncio.run(p.proxy_chat(req, _FakeRequest(), authorization="Bearer testkey"))
 
 
-def test_shipped_reasoning_levels_are_only_inkling():
-    """The only shipped levels are inkling-2-mini's on nimbus3 (#214): each shared
-    level passes through as vLLM's top-level `reasoning_effort` (the model's chat
-    template maps none/low/medium/high to effort 0/0.2/0.7/0.9), default medium,
-    the server's own default. It lists the selector and no on/off toggle."""
+def test_shipped_reasoning_levels():
+    """Shipped levels (#214), each from the model's documented controls:
+    inkling-2-mini on nimbus3 passes none/low/medium/high through as vLLM's
+    `reasoning_effort` (effort 0/0.2/0.7/0.9), default medium. glm-5.3-flash on
+    nimbus honours only low and high; its template cannot turn thinking off and
+    turns every other value (none included) into Max, so it lists just those two,
+    has no toggle, and no default: unpicked requests keep the server's Max."""
     p = _reload(PROXY_KEY="testkey")
     with_levels = {(n, m) for n, c in p.PROVIDERS.items() for m in c["reasoning_levels"]}
-    assert with_levels == {("nimbus3", "inkling-2-mini")}
-    table = p.PROVIDERS["nimbus3"]["reasoning_levels"]["inkling-2-mini"]
-    assert table == {lvl: {"reasoning_effort": lvl} for lvl in ("none", "low", "medium", "high")}
+    assert with_levels == {("nimbus3", "inkling-2-mini"), ("nimbus", "glm-5.3-flash")}
+    ink = p.PROVIDERS["nimbus3"]["reasoning_levels"]["inkling-2-mini"]
+    assert ink == {lvl: {"reasoning_effort": lvl} for lvl in ("none", "low", "medium", "high")}
+    glm = p.PROVIDERS["nimbus"]["reasoning_levels"]["glm-5.3-flash"]
+    assert glm == {"low": {"reasoning_effort": "low"}, "high": {"reasoning_effort": "high"}}
+    assert "glm-5.3-flash" not in p.PROVIDERS["nimbus"]["thinking_models"]   # no on/off exists
     assert [m for m, s in p.MODEL_SETTINGS.items() if "reasoning_level" in s] == ["inkling-2-mini"]
-    _served(p, nimbus3={"inkling-2-mini"})
+    _served(p, nimbus3={"inkling-2-mini"}, nimbus={"glm-5.3-flash"})
     for tier in ("public", "benchmark-free"):
-        s = next(m for m in p.tier_model_list(tier) if m["id"] == "inkling-2-mini")["settings"]
-        assert s["reasoning_levels"] == ["none", "low", "medium", "high"]
-        assert s["reasoning_level"] == "medium" and "reasoning_toggle" not in s
+        lst = {m["id"]: m.get("settings", {}) for m in p.tier_model_list(tier)}
+        assert lst["inkling-2-mini"]["reasoning_levels"] == ["none", "low", "medium", "high"]
+        assert lst["inkling-2-mini"]["reasoning_level"] == "medium"
+        assert lst["glm-5.3-flash"]["reasoning_levels"] == ["low", "high"]
+        for mid in ("inkling-2-mini", "glm-5.3-flash"):
+            assert "reasoning_toggle" not in lst[mid], mid
+        assert "reasoning_level" not in lst["glm-5.3-flash"]
 
 
 def test_reasoning_level_tables_are_validated():
@@ -3270,7 +3279,7 @@ def test_discovery_records_max_model_len_under_the_proxy_id():
         assert p.served_context("nrp", "qwen3") is None
         lst = {m["id"]: m for m in p.tier_model_list("public")}
         assert lst["glm-5.3-flash"]["context_length"] == 262144
-        assert lst["glm-5.3-flash"]["settings"] == {"label": "glm-5.3-flash (DSE)", "reasoning_toggle": True}
+        assert lst["glm-5.3-flash"]["settings"] == {"label": "glm-5.3-flash (DSE)", "reasoning_levels": ["low", "high"]}
         assert lst["deepseek-nimbus"]["context_length"] == 350000   # aliased upstream id
     p.SERVED.clear()
 

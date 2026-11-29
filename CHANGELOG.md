@@ -33,6 +33,12 @@ See [Releases](README.md#releases) for how a release is cut.
   accepts `PROXY_KEY` where a deployment sets it (the parked cirrus manifests do).
 
 ### Added
+- **`glm-5.3-flash` gets low and high levels instead of a toggle (#214).** Its template has no
+  `enable_thinking` and always thinks, so the 🧠 toggle #221 gave it did nothing. It honours
+  only `Reasoning Effort: Low | High`; every other value, `none` included, becomes Max. nimbus's
+  `reasoning_levels` now lists `low` and `high` for it, passed through as `reasoning_effort`,
+  and it leaves `thinking_models`. No default is set, so a request without a level keeps the
+  server's Max, as before. A `none` request gets a 400 instead of silent maximum reasoning.
 - **Reasoning levels for `inkling-2-mini` (#214).** nimbus3's `reasoning_levels` table maps
   none/low/medium/high to the same `reasoning_effort` word, passed through to vLLM; the
   model's chat template turns them into a thinking effort of 0, 0.2, 0.7 and 0.9. `none` is
