@@ -2534,14 +2534,22 @@ def _chat(p, client_cls, **body):
         return asyncio.run(p.proxy_chat(req, _FakeRequest(), authorization="Bearer testkey"))
 
 
-def test_shipped_reasoning_level_tables_are_empty():
-    """#214 ships the mechanism only: no model advertises levels yet."""
+def test_shipped_reasoning_levels_are_only_inkling():
+    """The only shipped levels are inkling-2-mini's on nimbus3 (#214): each shared
+    level passes through as vLLM's top-level `reasoning_effort` (the model's chat
+    template maps none/low/medium/high to effort 0/0.2/0.7/0.9), default medium,
+    the server's own default. It lists the selector and no on/off toggle."""
     p = _reload(PROXY_KEY="testkey")
-    assert all(not c["reasoning_levels"] for c in p.PROVIDERS.values())
-    assert all("reasoning_level" not in s for s in p.MODEL_SETTINGS.values())
-    for tier in p.TIERS:
-        for m in p.tier_model_list(tier):
-            assert "reasoning_levels" not in m.get("settings", {}), m["id"]
+    with_levels = {(n, m) for n, c in p.PROVIDERS.items() for m in c["reasoning_levels"]}
+    assert with_levels == {("nimbus3", "inkling-2-mini")}
+    table = p.PROVIDERS["nimbus3"]["reasoning_levels"]["inkling-2-mini"]
+    assert table == {lvl: {"reasoning_effort": lvl} for lvl in ("none", "low", "medium", "high")}
+    assert [m for m, s in p.MODEL_SETTINGS.items() if "reasoning_level" in s] == ["inkling-2-mini"]
+    _served(p, nimbus3={"inkling-2-mini"})
+    for tier in ("public", "benchmark-free"):
+        s = next(m for m in p.tier_model_list(tier) if m["id"] == "inkling-2-mini")["settings"]
+        assert s["reasoning_levels"] == ["none", "low", "medium", "high"]
+        assert s["reasoning_level"] == "medium" and "reasoning_toggle" not in s
 
 
 def test_reasoning_level_tables_are_validated():

@@ -33,6 +33,12 @@ See [Releases](README.md#releases) for how a release is cut.
   accepts `PROXY_KEY` where a deployment sets it (the parked cirrus manifests do).
 
 ### Added
+- **Reasoning levels for `inkling-2-mini` (#214).** nimbus3's `reasoning_levels` table maps
+  none/low/medium/high to the same `reasoning_effort` word, passed through to vLLM; the
+  model's chat template turns them into a thinking effort of 0, 0.2, 0.7 and 0.9. `none` is
+  the lowest setting, not off: the model still reasons a little. The default is `medium`,
+  the server's own default (k8s#286). `/v1/models` lists the level selector for it, so glen
+  shows that instead of a toggle.
 - **A `wyoming` tier with no OpenRouter models (#219).** The wyoming app must never offer an
   OpenRouter model, and `public` now lists `deepseek-or`. The new tier is the public list
   without it, with the same DSE `auto` providers, default (`deepseek-v4-flash`), limits and
