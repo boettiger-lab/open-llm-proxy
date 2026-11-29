@@ -95,10 +95,14 @@
         "qwen": "enable_thinking",
         "nemotron-3.5-lightning": "enable_thinking",
         "mimo-v2.6-flash": "enable_thinking",
-        "glm-5.3-flash": "enable_thinking",
         "qwen3.6-35b-a3b": "enable_thinking"
       },
-      "reasoning_levels": {},
+      "reasoning_levels": {
+        "glm-5.3-flash": {
+          "low": { "reasoning_effort": "low" },
+          "high": { "reasoning_effort": "high" }
+        }
+      },
       "model_prefixes": []
     },
     "nimbus2": {
