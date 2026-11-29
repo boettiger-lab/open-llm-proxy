@@ -133,6 +133,14 @@
       "models": [
         "inkling-2-mini"
       ],
+      "reasoning_levels": {
+        "inkling-2-mini": {
+          "none": { "reasoning_effort": "none" },
+          "low": { "reasoning_effort": "low" },
+          "medium": { "reasoning_effort": "medium" },
+          "high": { "reasoning_effort": "high" }
+        }
+      },
       "model_prefixes": []
     },
     "whisper-cirrus": {
@@ -283,7 +291,7 @@
     "nemotron-3.5-lightning": { "label": "nemotron-3.5-lightning (DSE)" },
     "mimo-v2.6-flash": { "label": "mimo-v2.6-flash (DSE)" },
     "glm-5.3-flash": { "label": "glm-5.3-flash (DSE)" },
-    "inkling-2-mini": { "label": "inkling-2-mini (DSE)" },
+    "inkling-2-mini": { "label": "inkling-2-mini (DSE)", "reasoning_level": "medium" },
     "xiaomi/mimo-v2.6-flash": { "label": "MiMo V2.6 Flash (openrouter)", "context_length": 1048576 },
     "deepseek/deepseek-v4.1-flash-1017": { "label": "DeepSeek V4.1 Flash 1017 (openrouter)", "context_length": 1048576 },
     "deepseek/deepseek-v4.1-flash-1017:nitro": { "label": "DeepSeek V4.1 Flash 1017 Nitro (openrouter)", "context_length": 1048576 },
