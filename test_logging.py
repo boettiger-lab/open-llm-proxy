@@ -2537,7 +2537,8 @@ def _chat(p, client_cls, **body):
 def test_shipped_reasoning_levels():
     """Shipped levels (#214), each from the model's documented controls:
     inkling-2-mini on nimbus3 passes none/low/medium/high through as vLLM's
-    `reasoning_effort` (effort 0/0.2/0.7/0.9), default medium. glm-5.3-flash on
+    `reasoning_effort` (effort 0.2/0.7/0.9), default medium; none (effort 0,
+    still thinks) is left out so the selector never reads as off. glm-5.3-flash on
     nimbus honours only low and high; its template cannot turn thinking off and
     turns every other value (none included) into Max, so it lists just those two,
     has no toggle, and no default: unpicked requests keep the server's Max."""
@@ -2545,7 +2546,8 @@ def test_shipped_reasoning_levels():
     with_levels = {(n, m) for n, c in p.PROVIDERS.items() for m in c["reasoning_levels"]}
     assert with_levels == {("nimbus3", "inkling-2-mini"), ("nimbus", "glm-5.3-flash")}
     ink = p.PROVIDERS["nimbus3"]["reasoning_levels"]["inkling-2-mini"]
-    assert ink == {lvl: {"reasoning_effort": lvl} for lvl in ("none", "low", "medium", "high")}
+    # "none" is the template's lowest effort (0), not off, so it is not listed
+    assert ink == {lvl: {"reasoning_effort": lvl} for lvl in ("low", "medium", "high")}
     glm = p.PROVIDERS["nimbus"]["reasoning_levels"]["glm-5.3-flash"]
     assert glm == {"low": {"reasoning_effort": "low"}, "high": {"reasoning_effort": "high"}}
     assert "glm-5.3-flash" not in p.PROVIDERS["nimbus"]["thinking_models"]   # no on/off exists
@@ -2553,7 +2555,7 @@ def test_shipped_reasoning_levels():
     _served(p, nimbus3={"inkling-2-mini"}, nimbus={"glm-5.3-flash"})
     for tier in ("public", "benchmark-free"):
         lst = {m["id"]: m.get("settings", {}) for m in p.tier_model_list(tier)}
-        assert lst["inkling-2-mini"]["reasoning_levels"] == ["none", "low", "medium", "high"]
+        assert lst["inkling-2-mini"]["reasoning_levels"] == ["low", "medium", "high"]
         assert lst["inkling-2-mini"]["reasoning_level"] == "medium"
         assert lst["glm-5.3-flash"]["reasoning_levels"] == ["low", "high"]
         for mid in ("inkling-2-mini", "glm-5.3-flash"):

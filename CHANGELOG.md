@@ -9,6 +9,9 @@ See [Releases](README.md#releases) for how a release is cut.
 ## [Unreleased]
 
 ### Changed
+- **`inkling-2-mini` lists low, medium and high, not none.** Its `none` is the template's
+  lowest effort (0) and still thinks, so in a level selector it read as "no thinking". A
+  `none` request now gets a 400 listing the three levels.
 - **Model labels follow the benchmark's naming.** NRP and DSE models are labeled by
   their route id and host, as on the glen-benchmark dashboard: `deepseek-v4-flash (NRP)`,
   `glm-5.3-flash (DSE)`. OpenRouter models are labeled by model name and
