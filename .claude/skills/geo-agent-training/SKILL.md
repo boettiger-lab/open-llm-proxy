@@ -20,7 +20,7 @@ Each geo-agent app's LLM context is assembled from four layers, each with a spec
 - **How it reaches the LLM:** `geo-agent/app/dataset-catalog.js` fetches STAC collections at boot, calls `generatePromptCatalog()` to inject dataset metadata (paths, columns, coded values) into the system prompt automatically
 - **Also:** The MCP server's `list_datasets` and `get_dataset_details` tools read from the same STAC catalog
 - **Fix here when:** Model doesn't know a column name, guesses coded values, uses wrong paths, or lacks dataset descriptions
-- **Managed by:** `boettiger-lab/data-workflows` repo (STAC collection JSON files)
+- **Managed by:** `SchmidtDSE/geo-workflows` repo (STAC collection JSON files)
 
 ### Layer 2: MCP Tool Descriptions (shared query guidance)
 - **Owns:** SQL construction patterns, H3 join rules, partition pruning, area calculations, deduplication strategies, raster vs vector aggregation
@@ -64,7 +64,7 @@ Changes to core infrastructure repos require opening issues — **do not directl
 |---|---|---|
 | `boettiger-lab/geo-agent` | Framework JS (agent.js, dataset-catalog.js, map-tools.js, tool-registry.js) | Open issue with exact proposed change |
 | `boettiger-lab/mcp-data-server` | query-optimization.md, h3-guide.md, server.py | Open issue with exact proposed change |
-| `boettiger-lab/data-workflows` | STAC collection JSON, dataset processing pipelines | Open issue with exact proposed change |
+| `SchmidtDSE/geo-workflows` | STAC collection JSON, dataset processing pipelines | Open issue with exact proposed change |
 
 **What you CAN directly change:** The focal app repo's `system-prompt.md`, `layers-input.json`, and `k8s/` manifests. But prefer fixing root causes in the correct layer over adding workarounds to system-prompt.md.
 
@@ -169,7 +169,7 @@ For every inefficiency found, ask these questions in order:
 1. Call `mcp__duckdb-geo__get_dataset` for the relevant dataset — does it return the columns the model needs?
 2. Check if the column info includes descriptions and coded values
 3. If STAC metadata is complete but model still guesses → **geo-agent issue** (framework not enforcing STAC-first)
-4. If STAC metadata is missing/wrong → **data-workflows issue** (STAC collection needs patching)
+4. If STAC metadata is missing/wrong → **geo-workflows issue** (STAC collection needs patching)
 
 ### 3b. Is the model writing structurally wrong SQL?
 
