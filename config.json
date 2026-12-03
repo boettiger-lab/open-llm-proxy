@@ -233,8 +233,8 @@
         "deepseek/deepseek-v4.1-flash-1017",
         "deepseek/deepseek-v4.1-flash-1017:nitro",
         "deepseek-v4-flash",
-        "gemma",
-        "deepseek-nimbus"
+        "deepseek-nimbus",
+        "inkling-2-mini"
       ]
     },
     "benchmark-free": {
