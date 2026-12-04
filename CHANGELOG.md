@@ -9,10 +9,10 @@ See [Releases](README.md#releases) for how a release is cut.
 ## [Unreleased]
 
 ### Changed
-- **The private tier offers `inkling-2-mini` (DSE) in place of `gemma` (NRP).** In the
-  glen-benchmark judge-free round r1202 (58 questions, 3 trials), `inkling-2-mini` at
-  medium effort scored 98.8% with a 69 s median, and `gemma` 95.4% with 117 s.
-  `deepseek-nimbus` (DSE) stays in the list, now just after `deepseek-v4-flash`.
+- **The private tier offers `qwen3` (NRP) in place of `gemma` (NRP).** In the
+  glen-benchmark judge-free round r1202 (58 questions, 3 trials), `qwen3` with thinking
+  scored 98.8% with a 128 s median, and `gemma` 95.4% with 117 s. `deepseek-nimbus`
+  (DSE) stays in the list.
 - **`inkling-2-mini` lists low, medium and high, not none.** Its `none` is the template's
   lowest effort (0) and still thinks, so in a level selector it read as "no thinking". A
   `none` request now gets a 400 listing the three levels.

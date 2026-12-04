@@ -2950,8 +2950,8 @@ def test_shipped_tiers_extend_without_changing_their_lists():
     p = importlib.reload(llm_proxy)
     pub, prv = (p.TIERS[t]["models"] for t in ("public", "private"))
     assert prv == ("deepseek/deepseek-v4.1-flash-1017", "deepseek/deepseek-v4.1-flash-1017:nitro",
-                   "deepseek-v4-flash", "deepseek-nimbus", "inkling-2-mini")
-    assert p.route_for_tier("inkling-2-mini", "private")[0] == "nimbus3"
+                   "deepseek-v4-flash", "qwen3", "deepseek-nimbus")
+    assert p.route_for_tier("qwen3", "private")[0] == "nrp"
     assert p.route_for_tier("deepseek-nimbus", "private")[0] == "nimbus2"
     assert not p.model_in_tier("gemma", "private")
     assert len(pub) == 9 and "gpt-oss" not in pub and "gemma-small" not in pub
