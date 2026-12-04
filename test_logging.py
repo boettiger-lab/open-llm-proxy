@@ -2534,6 +2534,13 @@ def _chat(p, client_cls, **body):
         return asyncio.run(p.proxy_chat(req, _FakeRequest(), authorization="Bearer testkey"))
 
 
+def _served(p, **by_provider):
+    """Pretend discovery has run: SERVED[provider] = the given ids."""
+    p.SERVED.clear()
+    for name, ids in by_provider.items():
+        p.SERVED[name.replace("_", "-")] = {"ids": frozenset(ids), "fetched_iso": "t", "error": None}
+
+
 def test_shipped_reasoning_levels():
     """Shipped levels (#214), each from the model's documented controls:
     inkling-2-mini on nimbus3 passes none/low/medium/high through as vLLM's
@@ -2950,7 +2957,10 @@ def test_shipped_tiers_extend_without_changing_their_lists():
     p = importlib.reload(llm_proxy)
     pub, prv = (p.TIERS[t]["models"] for t in ("public", "private"))
     assert prv == ("deepseek/deepseek-v4.1-flash-1017", "deepseek/deepseek-v4.1-flash-1017:nitro",
-                   "deepseek-v4-flash", "gemma", "deepseek-nimbus")
+                   "deepseek-v4-flash", "qwen3", "deepseek-nimbus")
+    assert p.route_for_tier("qwen3", "private")[0] == "nrp"
+    assert p.route_for_tier("deepseek-nimbus", "private")[0] == "nimbus2"
+    assert not p.model_in_tier("gemma", "private")
     assert len(pub) == 9 and "gpt-oss" not in pub and "gemma-small" not in pub
     assert p.TIERS["private"]["auto"] == ()
     assert p.TIERS["public"]["default_model"] == "deepseek-v4-flash"
@@ -3057,13 +3067,6 @@ if __name__ == "__main__":
 
 
 # --- Served-model discovery and automatic tiers (#194) ------------------------
-
-def _served(p, **by_provider):
-    """Pretend discovery has run: SERVED[provider] = the given ids."""
-    p.SERVED.clear()
-    for name, ids in by_provider.items():
-        p.SERVED[name.replace("_", "-")] = {"ids": frozenset(ids), "fetched_iso": "t", "error": None}
-
 
 def test_auto_is_only_for_discovering_providers():
     import pytest

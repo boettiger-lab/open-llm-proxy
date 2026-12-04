@@ -233,7 +233,7 @@
         "deepseek/deepseek-v4.1-flash-1017",
         "deepseek/deepseek-v4.1-flash-1017:nitro",
         "deepseek-v4-flash",
-        "gemma",
+        "qwen3",
         "deepseek-nimbus"
       ]
     },
