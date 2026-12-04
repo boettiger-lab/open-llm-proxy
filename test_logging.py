@@ -2534,6 +2534,13 @@ def _chat(p, client_cls, **body):
         return asyncio.run(p.proxy_chat(req, _FakeRequest(), authorization="Bearer testkey"))
 
 
+def _served(p, **by_provider):
+    """Pretend discovery has run: SERVED[provider] = the given ids."""
+    p.SERVED.clear()
+    for name, ids in by_provider.items():
+        p.SERVED[name.replace("_", "-")] = {"ids": frozenset(ids), "fetched_iso": "t", "error": None}
+
+
 def test_shipped_reasoning_levels():
     """Shipped levels (#214), each from the model's documented controls:
     inkling-2-mini on nimbus3 passes none/low/medium/high through as vLLM's
@@ -3060,13 +3067,6 @@ if __name__ == "__main__":
 
 
 # --- Served-model discovery and automatic tiers (#194) ------------------------
-
-def _served(p, **by_provider):
-    """Pretend discovery has run: SERVED[provider] = the given ids."""
-    p.SERVED.clear()
-    for name, ids in by_provider.items():
-        p.SERVED[name.replace("_", "-")] = {"ids": frozenset(ids), "fetched_iso": "t", "error": None}
-
 
 def test_auto_is_only_for_discovering_providers():
     import pytest
