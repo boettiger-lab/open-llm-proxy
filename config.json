@@ -106,7 +106,8 @@
       "reasoning_levels": {
         "glm-5.3-flash": {
           "low": { "reasoning_effort": "low" },
-          "high": { "reasoning_effort": "high" }
+          "high": { "reasoning_effort": "high" },
+          "max": { "server_default": true }
         },
         "inkling-2-mini": {
           "low": { "reasoning_effort": "low" },
@@ -255,7 +256,7 @@
     "deepseek-nimbus": { "label": "deepseek-nimbus (DSE)" },
     "nemotron-3.5-lightning": { "label": "nemotron-3.5-lightning (DSE)" },
     "mimo-v2.6-flash": { "label": "mimo-v2.6-flash (DSE)" },
-    "glm-5.3-flash": { "label": "glm-5.3-flash (DSE)" },
+    "glm-5.3-flash": { "label": "glm-5.3-flash (DSE)", "reasoning_level": "max" },
     "inkling-2-mini": { "label": "inkling-2-mini (DSE)", "reasoning_level": "medium" },
     "xiaomi/mimo-v2.6-flash": { "label": "MiMo V2.6 Flash (openrouter)", "context_length": 1048576 },
     "deepseek/deepseek-v4.1-flash-1017": { "label": "DeepSeek V4.1 Flash 1017 (openrouter)", "context_length": 1048576 },

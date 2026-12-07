@@ -587,8 +587,9 @@ def client_ip_for_log(headers) -> Optional[str]:
 # Build PROVIDERS dictionary from config
 # The reasoning levels a client may ask for (#214), the same words for every
 # model; each provider's `reasoning_levels` table says what each one means for
-# each model it serves. A model with no table entry has no levels.
-REASONING_LEVELS = ("none", "low", "medium", "high")
+# each model it serves. A model with no table entry has no levels. `max` is
+# for models whose top setting is above `high`, such as glm-5.3-flash's Max.
+REASONING_LEVELS = ("none", "low", "medium", "high", "max")
 _LEVEL_TRANSLATION_KEYS = {"reasoning_effort", "enable_thinking"}
 
 
@@ -601,10 +602,15 @@ def validate_reasoning_levels(table: dict) -> dict:
             if level not in REASONING_LEVELS:
                 raise ValueError(f"reasoning_levels.{model}: unknown level {level!r}; "
                                  f"levels are {', '.join(REASONING_LEVELS)}")
+            # {"server_default": true}: send no reasoning field, so the server's
+            # own default applies. Said explicitly, so an empty {} stays an error.
+            if translation == {"server_default": True}:
+                continue
             if not isinstance(translation, dict) or not translation \
                     or set(translation) - _LEVEL_TRANSLATION_KEYS:
                 raise ValueError(f"reasoning_levels.{model}.{level} must set reasoning_effort "
-                                 "and/or enable_thinking, and nothing else")
+                                 "and/or enable_thinking and nothing else, or be "
+                                 '{"server_default": true}')
             if "enable_thinking" in translation and not isinstance(translation["enable_thinking"], bool):
                 raise ValueError(f"reasoning_levels.{model}.{level}.enable_thinking must be true or false")
             if "reasoning_effort" in translation and not isinstance(translation["reasoning_effort"], str):

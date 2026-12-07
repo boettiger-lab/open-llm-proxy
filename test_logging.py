@@ -2554,8 +2554,9 @@ def test_shipped_reasoning_levels():
     `reasoning_effort` (effort 0.2/0.7/0.9), default medium; none (effort 0,
     still thinks) is left out so the selector never reads as off. glm-5.3-flash
     honours only low and high; its template cannot turn thinking off and
-    turns every other value (none included) into Max, so it lists just those two,
-    has no toggle, and no default: unpicked requests keep the server's Max."""
+    turns every other value (none included) into Max. It lists low, high and
+    max, where max sends nothing so the server's Max applies, has no toggle, and
+    defaults to max, which is what an unpicked request already got."""
     p = _reload(PROXY_KEY="testkey")
     with_levels = {(n, m) for n, c in p.PROVIDERS.items() for m in c["reasoning_levels"]}
     # Set once for the dse group, so every DSE host carries them.
@@ -2565,25 +2566,30 @@ def test_shipped_reasoning_levels():
     # "none" is the template's lowest effort (0), not off, so it is not listed
     assert ink == {lvl: {"reasoning_effort": lvl} for lvl in ("low", "medium", "high")}
     glm = p.PROVIDERS["nimbus"]["reasoning_levels"]["glm-5.3-flash"]
-    assert glm == {"low": {"reasoning_effort": "low"}, "high": {"reasoning_effort": "high"}}
+    assert glm == {"low": {"reasoning_effort": "low"}, "high": {"reasoning_effort": "high"},
+                   "max": {"server_default": True}}
     assert "glm-5.3-flash" not in p.PROVIDERS["nimbus"]["thinking_models"]   # no on/off exists
-    assert [m for m, s in p.MODEL_SETTINGS.items() if "reasoning_level" in s] == ["inkling-2-mini"]
+    assert {m: s["reasoning_level"] for m, s in p.MODEL_SETTINGS.items() if "reasoning_level" in s} \
+        == {"inkling-2-mini": "medium", "glm-5.3-flash": "max"}
     _served(p, nimbus3={"inkling-2-mini"}, nimbus={"glm-5.3-flash"})
     for tier in ("public", "benchmark-free"):
         lst = {m["id"]: m.get("settings", {}) for m in p.tier_model_list(tier)}
         assert lst["inkling-2-mini"]["reasoning_levels"] == ["low", "medium", "high"]
         assert lst["inkling-2-mini"]["reasoning_level"] == "medium"
-        assert lst["glm-5.3-flash"]["reasoning_levels"] == ["low", "high"]
+        assert lst["glm-5.3-flash"]["reasoning_levels"] == ["low", "high", "max"]
         for mid in ("inkling-2-mini", "glm-5.3-flash"):
             assert "reasoning_toggle" not in lst[mid], mid
-        assert "reasoning_level" not in lst["glm-5.3-flash"]
+        assert lst["glm-5.3-flash"]["reasoning_level"] == "max"
 
 
 def test_reasoning_level_tables_are_validated():
     p = importlib.reload(llm_proxy)
     assert p.validate_reasoning_levels(_SAMPLE_LEVELS["nrp"]) is _SAMPLE_LEVELS["nrp"]
-    for bad in ({"m": {"max": {"reasoning_effort": "max"}}},           # not a shared level
+    assert p.validate_reasoning_levels({"m": {"max": {"server_default": True}}})
+    for bad in ({"m": {"xhigh": {"reasoning_effort": "xhigh"}}},       # not a shared level
                 {"m": {"low": {}}},                                   # translates to nothing
+                {"m": {"max": {"server_default": False}}},
+                {"m": {"max": {"server_default": True, "reasoning_effort": "max"}}},
                 {"m": {"low": {"temperature": 0}}},                   # not a reasoning field
                 {"m": {"low": {"enable_thinking": "yes"}}},
                 {"m": {"low": {"reasoning_effort": 3}}},
@@ -3127,7 +3133,7 @@ def test_declared_id_follows_its_model_to_the_host_serving_it():
     _served(p, nimbus={"qwen3.8"}, nimbus2={"glm-5.3-flash", "mimo-v2.6-flash"})
     assert p.get_provider_for_model("glm-5.3-flash")[0] == "nimbus2"
     assert p.get_provider_for_model("mimo-v2.6-flash")[0] == "nimbus2"
-    assert p.model_levels("nimbus2", "glm-5.3-flash") == ["low", "high"]
+    assert p.model_levels("nimbus2", "glm-5.3-flash") == ["low", "high", "max"]
     assert p.model_has_thinking_switch("nimbus2", "mimo-v2.6-flash")
     _served(p, nimbus={"qwen3.8"}, nimbus2={"deepseek-nimbus"})
     assert p.get_provider_for_model("glm-5.3-flash")[0] == "nimbus"          # served nowhere: declared host
@@ -3316,7 +3322,8 @@ def test_discovery_records_max_model_len_under_the_proxy_id():
         assert p.served_context("nrp", "qwen3") is None
         lst = {m["id"]: m for m in p.tier_model_list("public")}
         assert lst["glm-5.3-flash"]["context_length"] == 262144
-        assert lst["glm-5.3-flash"]["settings"] == {"label": "glm-5.3-flash (DSE)", "reasoning_levels": ["low", "high"]}
+        assert lst["glm-5.3-flash"]["settings"] == {"label": "glm-5.3-flash (DSE)", "reasoning_levels": ["low", "high", "max"],
+                                                     "reasoning_level": "max"}
         assert lst["deepseek-nimbus"]["context_length"] == 350000   # aliased upstream id
     p.SERVED.clear()
 
@@ -3541,7 +3548,7 @@ def test_dse_model_routes_to_whichever_host_serves_it_with_its_settings():
     assert p.get_provider_for_model("qwen4-35b-a3b")[0] == "nimbus3"
     assert p.model_has_thinking_switch("nimbus3", "qwen4-35b-a3b")
     assert p.get_provider_for_model("glm-5.3-flash")[0] == "nimbus2"
-    assert p.model_levels("nimbus2", "glm-5.3-flash") == ["low", "high"]
+    assert p.model_levels("nimbus2", "glm-5.3-flash") == ["low", "high", "max"]
     assert p.route_for_tier("qwen4-35b-a3b", "private")[0] == "nimbus3"
     ids = [m["id"] for m in p.tier_model_list("public")]
     assert {"qwen4-35b-a3b", "qwen3.8", "glm-5.3-flash"} <= set(ids)
@@ -3582,3 +3589,27 @@ def test_provider_group_config_is_validated():
                 {"a": {"endpoint": "https://a"}, "g": ok}):
         with pytest.raises(ValueError):
             llm_proxy.expand_provider_groups(bad)
+
+
+def test_glm_max_level_sends_nothing_and_is_the_default():
+    """glm-5.3-flash's `max` is the server's own default: picking it, or picking
+    nothing, sends no reasoning field, so the request is what it was before the
+    level existed. low and high are passed through."""
+    p = _reload(PROXY_KEY="testkey")
+    _served(p, nimbus2={"glm-5.3-flash"})
+    posts, client = _capture_upstream(p)
+    for level, sent in ((None, None), ("max", None), ("low", "low"), ("high", "high")):
+        posts.clear()
+        body = {"model": "glm-5.3-flash"}
+        if level:
+            body["reasoning_level"] = level
+        _chat(p, client, **body)
+        (endpoint, payload), = posts
+        assert "vllm-nimbus2" in endpoint
+        assert payload.get("reasoning_effort") == sent, level
+        assert "chat_template_kwargs" not in payload, level
+    # A raw reasoning_effort still overrides, and turns the default off.
+    posts.clear()
+    _chat(p, client, model="glm-5.3-flash", reasoning_effort="low")
+    assert posts[0][1]["reasoning_effort"] == "low"
+    p.SERVED.clear()
