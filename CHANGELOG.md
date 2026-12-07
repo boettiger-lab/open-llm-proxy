@@ -9,6 +9,13 @@ See [Releases](README.md#releases) for how a release is cut.
 ## [Unreleased]
 
 ### Changed
+- **A declared DSE id follows its model to whichever host serves it.** An id listed in a
+  provider's `models` used to route to that provider even after discovery showed it
+  serving something else, so `glm-5.3-flash` on the vllm-nimbus2 pair was sent to
+  vllm-nimbus and got a 404. Now the call goes to the provider that discovery shows
+  serving the id. The declared provider still wins when it serves the id, or when no
+  other provider does. nimbus2 gets the `glm-5.3-flash` low/high levels and the
+  `mimo-v2.6-flash` thinking switch, because those settings are per provider.
 - **DSE model names follow the glen-benchmark round of 2026-12-07.** The nimbus host now
   lists `qwen4-35b-a3b` and `qwen3.8` (Qwen3.8 Flash Next), both with thinking, labeled
   `qwen4-35b-a3b (DSE)` and `qwen3.8 (DSE)`. The stale `qwen` id, which vllm-nimbus no

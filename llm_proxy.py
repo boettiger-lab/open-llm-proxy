@@ -1414,6 +1414,16 @@ def route_for_tier(model: str, tier) -> tuple[str, dict]:
     return name, cfg
 
 
+def _serving_provider(model: str):
+    """The first provider, in config order, whose discovery says it serves
+    `model` now, as (name, config); None if none does."""
+    for provider_name, config in PROVIDERS.items():
+        ids = served_ids(provider_name)
+        if ids and model in ids:
+            return provider_name, config
+    return None
+
+
 def get_provider_for_model(model: str) -> tuple[str, dict]:
     """Route a model id to a provider: exact ids first, then declared prefixes,
     then the namespaced fallback for `vendor/model` ids (#154), then the
@@ -1421,17 +1431,24 @@ def get_provider_for_model(model: str) -> tuple[str, dict]:
     # Exact ids win over any prefix — this is what keeps a private endpoint
     # (`qwen` on nimbus, `gemma4`, `qwen3-6`) from being swallowed by a broader
     # vendor prefix declared elsewhere.
+    # A declared id follows its model to another host, though, when discovery
+    # shows the declared host serving something else and another host serving
+    # it: our DSE models move between nodes, and a pin would otherwise send the
+    # call to a host that 404s it.
     for provider_name, config in PROVIDERS.items():
         if model in config["models"]:
+            if not model_available(model, provider_name):
+                moved = _serving_provider(model)
+                if moved:
+                    return moved
             return provider_name, config
 
     # Then ids a discovering provider currently serves (#194), before prefixes,
     # so a vLLM serving a `vendor/model` id isn't sent to OpenRouter. When two
     # serve the same id, the first in config order wins (logged at refresh).
-    for provider_name, config in PROVIDERS.items():
-        ids = served_ids(provider_name)
-        if ids and model in ids:
-            return provider_name, config
+    moved = _serving_provider(model)
+    if moved:
+        return moved
 
     # Then declared prefixes — vendor families like `anthropic/`, `z-ai/`, `~`
     # for OpenRouter's floating aliases, and `claude-` for direct Anthropic.

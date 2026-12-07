@@ -2554,7 +2554,8 @@ def test_shipped_reasoning_levels():
     has no toggle, and no default: unpicked requests keep the server's Max."""
     p = _reload(PROXY_KEY="testkey")
     with_levels = {(n, m) for n, c in p.PROVIDERS.items() for m in c["reasoning_levels"]}
-    assert with_levels == {("nimbus3", "inkling-2-mini"), ("nimbus", "glm-5.3-flash")}
+    assert with_levels == {("nimbus3", "inkling-2-mini"), ("nimbus", "glm-5.3-flash"),
+                          ("nimbus2", "glm-5.3-flash")}
     ink = p.PROVIDERS["nimbus3"]["reasoning_levels"]["inkling-2-mini"]
     # "none" is the template's lowest effort (0), not off, so it is not listed
     assert ink == {lvl: {"reasoning_effort": lvl} for lvl in ("low", "medium", "high")}
@@ -3103,6 +3104,25 @@ def test_discovered_ids_route_before_prefixes():
     _served(p, nimbus={"nvidia/nemotron-x", "nemotron-3.5-lightning"})
     assert p.get_provider_for_model("nvidia/nemotron-x")[0] == "nimbus"
     assert p.get_provider_for_model("deepseek-nimbus")[0] == "nimbus2"   # declared ids still win
+    p.SERVED.clear()
+
+
+def test_declared_id_follows_its_model_to_the_host_serving_it():
+    """glm-5.3-flash is declared on nimbus. When discovery shows nimbus serving
+    something else and nimbus2 serving it, calls go to nimbus2 with nimbus2's
+    reasoning levels. Unknown or still-serving pins keep the declared host."""
+    p = importlib.reload(llm_proxy)
+    p.SERVED.clear()
+    assert p.get_provider_for_model("glm-5.3-flash")[0] == "nimbus"          # nothing known
+    _served(p, nimbus={"glm-5.3-flash"}, nimbus2={"glm-5.3-flash"})
+    assert p.get_provider_for_model("glm-5.3-flash")[0] == "nimbus"          # pin still served
+    _served(p, nimbus={"qwen3.8"}, nimbus2={"glm-5.3-flash", "mimo-v2.6-flash"})
+    assert p.get_provider_for_model("glm-5.3-flash")[0] == "nimbus2"
+    assert p.get_provider_for_model("mimo-v2.6-flash")[0] == "nimbus2"
+    assert p.model_levels("nimbus2", "glm-5.3-flash") == ["low", "high"]
+    assert p.model_has_thinking_switch("nimbus2", "mimo-v2.6-flash")
+    _served(p, nimbus={"qwen3.8"}, nimbus2={"deepseek-nimbus"})
+    assert p.get_provider_for_model("glm-5.3-flash")[0] == "nimbus"          # served nowhere: declared host
     p.SERVED.clear()
 
 
