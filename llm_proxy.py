@@ -682,11 +682,52 @@ def build_provider_entry(provider_config: dict) -> dict:
         # answers with the transcript as a chat completion, so a client that
         # transcribes through chat (glen-harness) only changes the model id.
         "api": provider_config.get("api", "chat_completions"),
+        # The provider group this host belongs to, if any (see
+        # expand_provider_groups).
+        "group": provider_config.get("group"),
     }
 
 
+def expand_provider_groups(providers: dict) -> tuple[dict, dict]:
+    """Expand each provider group into one provider per endpoint.
+
+    A group is a provider entry with `endpoints` ({host name: chat URL}) in place
+    of `endpoint`: a pool of our own vLLM servers whose models move between
+    hosts. Every host shares the group's settings (`thinking_models`,
+    `reasoning_levels`, `model_aliases`, ...), so a model keeps them wherever it
+    runs, and discovery decides which host gets its calls. The group's models
+    are the ids it lists in `models` plus every id it has settings for; each
+    host declares them all. Returns (providers, {group: [host, ...]}); the hosts
+    keep their own names, which are what logs and `SERVED` record."""
+    out, groups = {}, {}
+    for name, cfg in providers.items():
+        if "endpoints" not in cfg:
+            out[name] = cfg
+            continue
+        if "endpoint" in cfg:
+            raise ValueError(f"providers.{name}: give `endpoint` or `endpoints`, not both")
+        if not cfg["endpoints"]:
+            raise ValueError(f"providers.{name}.endpoints is empty")
+        if cfg.get("model_prefixes"):
+            raise ValueError(f"providers.{name}: a group routes by discovery and takes no "
+                             "`model_prefixes`")
+        ids = list(cfg.get("models", []))
+        for table in ("thinking_models", "reasoning_levels", "model_aliases"):
+            ids += [m for m in (cfg.get(table) or {}) if m not in ids]
+        shared = {k: v for k, v in cfg.items() if k != "endpoints"}
+        groups[name] = []
+        for host, endpoint in cfg["endpoints"].items():
+            if host in providers or host in out:
+                raise ValueError(f"providers.{name}.endpoints: {host!r} is already a provider")
+            out[host] = {**shared, "endpoint": endpoint, "models": ids,
+                         "model_prefixes": [], "group": name}
+            groups[name].append(host)
+    return out, groups
+
+
+_EXPANDED_PROVIDERS, PROVIDER_GROUPS = expand_provider_groups(config["providers"])
 PROVIDERS = {
-    name: build_provider_entry(cfg) for name, cfg in config["providers"].items()
+    name: build_provider_entry(cfg) for name, cfg in _EXPANDED_PROVIDERS.items()
 }
 
 
@@ -825,6 +866,7 @@ def resolve_tiers(cfg: dict):
     if not tiers:
         return None
     out = {}
+    groups = expand_provider_groups(cfg.get("providers") or {})[1]
 
     def resolve(name, stack=()):
         if name in out:
@@ -856,8 +898,10 @@ def resolve_tiers(cfg: dict):
             if not (cfg.get("providers") or {}).get(a, {}).get("discover_models"):
                 raise ValueError(f"tiers.{name}.auto names {a!r}, which is not a provider "
                                  "with `discover_models` on")
-            if a not in auto:
-                auto.append(a)
+            # A provider group stands for all of its hosts.
+            for host in groups.get(a, [a]):
+                if host not in auto:
+                    auto.append(host)
         default = (spec.get("default_model") or default
                    or next((m for m in models if not m.endswith("*")), None))
         if default and default not in models:
@@ -1431,16 +1475,18 @@ def get_provider_for_model(model: str) -> tuple[str, dict]:
     # Exact ids win over any prefix — this is what keeps a private endpoint
     # (`qwen` on nimbus, `gemma4`, `qwen3-6`) from being swallowed by a broader
     # vendor prefix declared elsewhere.
-    # A declared id follows its model to another host, though, when discovery
-    # shows the declared host serving something else and another host serving
-    # it: our DSE models move between nodes, and a pin would otherwise send the
-    # call to a host that 404s it.
+    # A declared id goes where discovery says it is served, though, when its
+    # declared provider isn't known to serve it: our DSE models move between
+    # hosts, and every host of a provider group declares every group model.
+    # Served nowhere, it stays on the first declaring provider, whose answer is
+    # the "not currently served" 404.
     for provider_name, config in PROVIDERS.items():
         if model in config["models"]:
-            if not model_available(model, provider_name):
-                moved = _serving_provider(model)
-                if moved:
-                    return moved
+            if model in (served_ids(provider_name) or ()):
+                return provider_name, config
+            moved = _serving_provider(model)
+            if moved:
+                return moved
             return provider_name, config
 
     # Then ids a discovering provider currently serves (#194), before prefixes,

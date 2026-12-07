@@ -903,10 +903,9 @@ def test_exact_ids_are_not_claimed_by_another_providers_prefix():
     for model in ("qwen3", "qwen3-small", "qwen3-4bit", "qwen3-embedding"):
         assert p.get_provider_for_model(model)[0] == "nrp", f"{model} escaped to nimbus"
 
-    # Exact ids still win, so the private single-model endpoints keep their traffic.
-    assert p.get_provider_for_model("qwen4-35b-a3b")[0] == "nimbus"
-    assert p.get_provider_for_model("qwen3.8")[0] == "nimbus"
-    assert p.get_provider_for_model("gemma4")[0] == "gemma4-nimbus"
+    # Exact ids still win, so the private endpoints keep their traffic.
+    for model in ("qwen4-35b-a3b", "qwen3.8", "gemma4"):
+        assert p.PROVIDERS[p.get_provider_for_model(model)[0]]["group"] == "dse", model
     assert p.get_provider_for_model("qwen3-8")[0] == "vllm-cirrus"
 
 
@@ -1246,6 +1245,7 @@ def test_model_alias_sends_upstream_id_and_keeps_proxy_id_everywhere_else():
     from unittest.mock import patch
 
     p = _reload(PROXY_KEY="testkey")
+    _served(p, nimbus2={"deepseek-nimbus"})
     assert p.get_provider_for_model("deepseek-nimbus")[0] == "nimbus2"
     assert p.get_provider_for_model("deepseek-v4-flash")[0] == "nrp"
     assert p.model_in_tier("deepseek-nimbus", "public")
@@ -1299,6 +1299,9 @@ def _fallback_harness(p, primary_status=None, primary_exc=None, fallback_status=
     import asyncio
     from unittest.mock import patch
 
+    # DSE models route by discovery: say nimbus2 serves deepseek-nimbus.
+    p.SERVED.setdefault("nimbus2", {"ids": frozenset({"deepseek-nimbus"}),
+                                    "fetched_iso": "t", "error": None})
     posts = []
 
     class _Resp:
@@ -1527,6 +1530,7 @@ def test_model_alias_maps_upstream_listing_back_to_proxy_id():
             return ["deepseek-v4-flash"], None
         return [], None
 
+    _served(p, nimbus2={"deepseek-nimbus"})
     p._models_cache.update({"data": [], "providers": {}, "fetched_at": 0})
     with patch.object(p, "_fetch_provider_models", fake_fetch):
         cache = asyncio.run(p.refresh_models(force=True))
@@ -1761,22 +1765,22 @@ def test_unreachable_provider_degrades_instead_of_disappearing():
     from unittest.mock import patch
 
     p = importlib.reload(llm_proxy)
-    dead = "https://gemma4-nimbus.carlboettiger.info/v1/models"
+    dead = "https://vllm-cirrus.carlboettiger.info/v1/models"
 
     with patch.object(p.httpx, "AsyncClient", _fake_models_client({}, fail={dead})):
         cache = asyncio.run(p.refresh_models(force=True))
-    g = cache["providers"]["gemma4-nimbus"]
+    g = cache["providers"]["vllm-cirrus"]
     assert g["status"] == "declared"
-    assert g["count"] == 1 and "error" in g          # falls back to config's `gemma4`
-    assert any(m["id"] == "gemma4" for m in cache["data"])
+    assert g["count"] == 1 and "error" in g          # falls back to config's `qwen3-8`
+    assert any(m["id"] == "qwen3-8" for m in cache["data"])
 
     # now it answers, then goes away again -> last-known-good is retained
-    with patch.object(p.httpx, "AsyncClient", _fake_models_client({dead: ["gemma4"]})):
+    with patch.object(p.httpx, "AsyncClient", _fake_models_client({dead: ["qwen3-8"]})):
         asyncio.run(p.refresh_models(force=True))
     with patch.object(p.httpx, "AsyncClient", _fake_models_client({}, fail={dead})):
         cache = asyncio.run(p.refresh_models(force=True))
-    assert cache["providers"]["gemma4-nimbus"]["status"] == "stale"
-    assert cache["providers"]["gemma4-nimbus"]["count"] == 1
+    assert cache["providers"]["vllm-cirrus"]["status"] == "stale"
+    assert cache["providers"]["vllm-cirrus"]["count"] == 1
 
 
 def test_models_endpoint_requires_the_proxy_key():
@@ -2546,16 +2550,17 @@ def _served(p, **by_provider):
 
 def test_shipped_reasoning_levels():
     """Shipped levels (#214), each from the model's documented controls:
-    inkling-2-mini on nimbus3 passes none/low/medium/high through as vLLM's
+    inkling-2-mini passes none/low/medium/high through as vLLM's
     `reasoning_effort` (effort 0.2/0.7/0.9), default medium; none (effort 0,
-    still thinks) is left out so the selector never reads as off. glm-5.3-flash on
-    nimbus honours only low and high; its template cannot turn thinking off and
+    still thinks) is left out so the selector never reads as off. glm-5.3-flash
+    honours only low and high; its template cannot turn thinking off and
     turns every other value (none included) into Max, so it lists just those two,
     has no toggle, and no default: unpicked requests keep the server's Max."""
     p = _reload(PROXY_KEY="testkey")
     with_levels = {(n, m) for n, c in p.PROVIDERS.items() for m in c["reasoning_levels"]}
-    assert with_levels == {("nimbus3", "inkling-2-mini"), ("nimbus", "glm-5.3-flash"),
-                          ("nimbus2", "glm-5.3-flash")}
+    # Set once for the dse group, so every DSE host carries them.
+    assert with_levels == {(h, m) for h in ("nimbus", "nimbus2", "nimbus3", "gemma4-nimbus")
+                           for m in ("inkling-2-mini", "glm-5.3-flash")}
     ink = p.PROVIDERS["nimbus3"]["reasoning_levels"]["inkling-2-mini"]
     # "none" is the template's lowest effort (0), not off, so it is not listed
     assert ink == {lvl: {"reasoning_effort": lvl} for lvl in ("low", "medium", "high")}
@@ -2648,6 +2653,7 @@ def test_fallback_that_cannot_translate_the_level_is_skipped():
     with "none" the fallback is skipped (the NRP error stands); with "low" it is used."""
     from fastapi import HTTPException
     p = _with_levels(_reload(PROXY_KEY="testkey"))
+    _served(p, nimbus2={"deepseek-nimbus"})
     posts, client = _capture_upstream(p, fail=("ellm.nrp",))
     try:
         _chat(p, client, model="deepseek-v4-flash", reasoning_level="none")
@@ -2963,8 +2969,10 @@ def test_shipped_tiers_extend_without_changing_their_lists():
     assert prv == ("deepseek/deepseek-v4.1-flash-1017", "deepseek/deepseek-v4.1-flash-1017:nitro",
                    "deepseek-v4-flash", "qwen3", "deepseek-nimbus", "qwen4-35b-a3b")
     assert p.route_for_tier("qwen3", "private")[0] == "nrp"
-    assert p.route_for_tier("qwen4-35b-a3b", "private")[0] == "nimbus"
+    _served(p, nimbus3={"qwen4-35b-a3b"}, nimbus2={"deepseek-nimbus"})
+    assert p.route_for_tier("qwen4-35b-a3b", "private")[0] == "nimbus3"
     assert p.route_for_tier("deepseek-nimbus", "private")[0] == "nimbus2"
+    p.SERVED.clear()
     assert not p.model_in_tier("gemma", "private")
     assert len(pub) == 9 and "gpt-oss" not in pub and "gemma-small" not in pub
     assert p.TIERS["private"]["auto"] == ()
@@ -3101,7 +3109,7 @@ def test_shipped_config_discovers_only_self_hosted_providers():
 def test_discovered_ids_route_before_prefixes():
     p = importlib.reload(llm_proxy)
     assert p.get_provider_for_model("nvidia/nemotron-x")[0] == "openrouter"
-    _served(p, nimbus={"nvidia/nemotron-x", "nemotron-3.5-lightning"})
+    _served(p, nimbus={"nvidia/nemotron-x", "nemotron-3.5-lightning"}, nimbus2={"deepseek-nimbus"})
     assert p.get_provider_for_model("nvidia/nemotron-x")[0] == "nimbus"
     assert p.get_provider_for_model("deepseek-nimbus")[0] == "nimbus2"   # declared ids still win
     p.SERVED.clear()
@@ -3499,3 +3507,78 @@ def test_models_list_derives_reasoning_toggle_from_thinking_models():
     p = _with_levels(p)
     q = next(m for m in p.tier_model_list("public") if m["id"] == "qwen3")["settings"]
     assert q["reasoning_levels"] == ["none", "high"] and "reasoning_toggle" not in q
+
+
+# ---------------------------------------------------------------------------
+# Provider groups: DSE models follow discovery, not a host pin
+# ---------------------------------------------------------------------------
+
+DSE_HOSTS = ("nimbus", "nimbus2", "nimbus3", "gemma4-nimbus")
+
+
+def test_dse_group_expands_to_hosts_that_share_its_settings():
+    p = importlib.reload(llm_proxy)
+    assert p.PROVIDER_GROUPS == {"dse": list(DSE_HOSTS)}
+    ids = set(p.PROVIDERS["nimbus"]["models"])
+    assert {"qwen4-35b-a3b", "qwen3.8", "glm-5.3-flash", "inkling-2-mini",
+            "deepseek-nimbus", "gemma4"} <= ids
+    for host in DSE_HOSTS:
+        c = p.PROVIDERS[host]
+        assert c["group"] == "dse" and set(c["models"]) == ids and c["prefixes"] == []
+        assert c["model_aliases"] == {"deepseek-nimbus": "deepseek-v4-flash"}
+        assert c["thinking_models"]["qwen4-35b-a3b"] == "enable_thinking"
+        assert c["endpoint"].startswith(f"https://{'vllm-' if host != 'gemma4-nimbus' else ''}{host}.")
+    for tier in ("public", "wyoming", "benchmark-free"):
+        assert p.TIERS[tier]["auto"] == DSE_HOSTS
+
+
+def test_dse_model_routes_to_whichever_host_serves_it_with_its_settings():
+    """qwen4-35b-a3b moved from vllm-nimbus to vllm-nimbus3 on 2026-12-07 with
+    no config change; it keeps its thinking switch there."""
+    p = importlib.reload(llm_proxy)
+    _served(p, nimbus={"qwen3.8"}, nimbus2={"glm-5.3-flash", "deepseek-nimbus"},
+            nimbus3={"qwen4-35b-a3b"}, gemma4_nimbus=set())
+    assert p.get_provider_for_model("qwen4-35b-a3b")[0] == "nimbus3"
+    assert p.model_has_thinking_switch("nimbus3", "qwen4-35b-a3b")
+    assert p.get_provider_for_model("glm-5.3-flash")[0] == "nimbus2"
+    assert p.model_levels("nimbus2", "glm-5.3-flash") == ["low", "high"]
+    assert p.route_for_tier("qwen4-35b-a3b", "private")[0] == "nimbus3"
+    ids = [m["id"] for m in p.tier_model_list("public")]
+    assert {"qwen4-35b-a3b", "qwen3.8", "glm-5.3-flash"} <= set(ids)
+    # Served nowhere: the first host answers "not currently served"; never NRP.
+    assert p.get_provider_for_model("inkling-2-mini")[0] == "nimbus"
+    assert not p.model_available("inkling-2-mini", "nimbus")
+    p.SERVED.clear()
+
+
+def test_dse_alias_follows_deepseek_to_another_host():
+    """Any DSE host serving upstream `deepseek-v4-flash` serves `deepseek-nimbus`,
+    and calls there are renamed on the way out."""
+    import asyncio
+    from unittest.mock import patch
+    p = _reload(PROXY_KEY="testkey", NIMBUS_API_KEY="k")
+
+    async def fake_fetch(cfg, client, contexts=None):
+        return (["deepseek-v4-flash"] if "vllm-nimbus3" in cfg["endpoint"] else ["qwen3.8"]), None
+
+    p.SERVED.clear()
+    with patch.object(p, "_fetch_provider_models", fake_fetch):
+        asyncio.run(p.refresh_served())
+    assert p.served_ids("nimbus3") == {"deepseek-nimbus"}
+    name, cfg = p.get_provider_for_model("deepseek-nimbus")
+    assert name == "nimbus3" and cfg["model_aliases"]["deepseek-nimbus"] == "deepseek-v4-flash"
+    assert p.get_provider_for_model("deepseek-v4-flash")[0] == "nrp"
+    p.SERVED.clear()
+
+
+def test_provider_group_config_is_validated():
+    import pytest
+    ok = {"endpoints": {"a": "https://a/v1/chat/completions"}, "thinking_models": {"m": "x"}}
+    out, groups = llm_proxy.expand_provider_groups({"g": ok, "solo": {"endpoint": "https://s"}})
+    assert groups == {"g": ["a"]} and out["a"]["models"] == ["m"] and "solo" in out
+    for bad in ({"g": {**ok, "endpoint": "https://x"}},
+                {"g": {**ok, "endpoints": {}}},
+                {"g": {**ok, "model_prefixes": ["x/"]}},
+                {"a": {"endpoint": "https://a"}, "g": ok}):
+        with pytest.raises(ValueError):
+            llm_proxy.expand_provider_groups(bad)
