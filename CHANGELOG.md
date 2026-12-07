@@ -9,6 +9,12 @@ See [Releases](README.md#releases) for how a release is cut.
 ## [Unreleased]
 
 ### Changed
+- **DSE model names follow the glen-benchmark round of 2026-12-07.** The nimbus host now
+  lists `qwen4-35b-a3b` and `qwen3.8` (Qwen3.8 Flash Next), both with thinking, labeled
+  `qwen4-35b-a3b (DSE)` and `qwen3.8 (DSE)`. The stale `qwen` id, which vllm-nimbus no
+  longer serves, and the retired `qwen3.6-35b-a3b` are gone.
+- **The private tier offers `qwen4-35b-a3b` (DSE).** The private tier has no `auto` host
+  list, so before this change it could not reach the model.
 - **The private tier offers `qwen3` (NRP) in place of `gemma` (NRP).** In the
   glen-benchmark judge-free round r1202 (58 questions, 3 trials), `qwen3` with thinking
   scored 98.8% with a 128 s median, and `gemma` 95.4% with 117 s. `deepseek-nimbus`
