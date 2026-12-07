@@ -9,6 +9,13 @@ See [Releases](README.md#releases) for how a release is cut.
 ## [Unreleased]
 
 ### Changed
+- **A declared DSE id follows its model to whichever host serves it.** An id listed in a
+  provider's `models` used to route to that provider even after discovery showed it
+  serving something else, so `glm-5.3-flash` on the vllm-nimbus2 pair was sent to
+  vllm-nimbus and got a 404. Now the call goes to the provider that discovery shows
+  serving the id. The declared provider still wins when it serves the id, or when no
+  other provider does. nimbus2 gets the `glm-5.3-flash` low/high levels and the
+  `mimo-v2.6-flash` thinking switch, because those settings are per provider.
 - **The private tier offers `qwen3` (NRP) in place of `gemma` (NRP).** In the
   glen-benchmark judge-free round r1202 (58 questions, 3 trials), `qwen3` with thinking
   scored 98.8% with a 128 s median, and `gemma` 95.4% with 117 s. `deepseek-nimbus`

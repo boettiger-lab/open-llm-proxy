@@ -116,9 +116,15 @@
         "deepseek-nimbus": "deepseek-v4-flash"
       },
       "thinking_models": {
-        "deepseek-nimbus": "thinking"
+        "deepseek-nimbus": "thinking",
+        "mimo-v2.6-flash": "enable_thinking"
       },
-      "reasoning_levels": {},
+      "reasoning_levels": {
+        "glm-5.3-flash": {
+          "low": { "reasoning_effort": "low" },
+          "high": { "reasoning_effort": "high" }
+        }
+      },
       "model_prefixes": []
     },
     "gemma4-nimbus": {
