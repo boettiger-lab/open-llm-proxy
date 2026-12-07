@@ -9,6 +9,14 @@ See [Releases](README.md#releases) for how a release is cut.
 ## [Unreleased]
 
 ### Changed
+- **DSE models are no longer tied to a host.** The four DSE hosts (vllm-nimbus,
+  vllm-nimbus2, vllm-nimbus3, gemma4-nimbus) are now one `dse` provider group with an
+  `endpoints` map. Its `model_aliases`, `thinking_models` and `reasoning_levels` hold for
+  every host, and discovery sends each model to whichever host serves it. So
+  `qwen4-35b-a3b`, which moved to vllm-nimbus3, keeps its thinking switch there, and
+  `deepseek-nimbus` keeps its name on any host. A model served nowhere gets the
+  "not currently served" 404 from the first DSE host, not a call to NRP. Logs still
+  name the host (`nimbus3`), and tiers' `auto` lists name `dse`.
 - **A declared DSE id follows its model to whichever host serves it.** An id listed in a
   provider's `models` used to route to that provider even after discovery showed it
   serving something else, so `glm-5.3-flash` on the vllm-nimbus2 pair was sent to
