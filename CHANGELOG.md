@@ -9,6 +9,12 @@ See [Releases](README.md#releases) for how a release is cut.
 ## [Unreleased]
 
 ### Changed
+- **`glm-5.3-flash` lists low, high and max, with max as its default.** `max` joins the
+  shared reasoning levels, for models whose top setting is above `high`. A level may now
+  translate to `{"server_default": true}`, which sends no reasoning field. GLM's `max`
+  uses it, because its template turns every effort but Low and High into Max. So a
+  request with no level sends what it sent before, and `/v1/models` now shows
+  `reasoning_level: "max"`, so a selector can show the level in use and offer it.
 - **DSE models are no longer tied to a host.** The four DSE hosts (vllm-nimbus,
   vllm-nimbus2, vllm-nimbus3, gemma4-nimbus) are now one `dse` provider group with an
   `endpoints` map. Its `model_aliases`, `thinking_models` and `reasoning_levels` hold for
