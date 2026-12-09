@@ -160,7 +160,8 @@
         "qwen3-small",
         "minimax-m2",
         "gemma",
-        "deepseek-nimbus"
+        "deepseek-nimbus",
+        "qwen4-35b-a3b"
       ],
       "auto": [
         "dse"
@@ -183,7 +184,8 @@
         "qwen3-small",
         "minimax-m2",
         "gemma",
-        "deepseek-nimbus"
+        "deepseek-nimbus",
+        "qwen4-35b-a3b"
       ],
       "auto": [
         "dse"
@@ -201,6 +203,14 @@
         "deepseek-nimbus",
         "qwen4-35b-a3b"
       ]
+    },
+    "bosl-public": {
+      "extends": "public",
+      "models": []
+    },
+    "bosl-private": {
+      "extends": "private",
+      "models": []
     },
     "benchmark-free": {
       "limits": { "body_bytes": 16000000, "input_chars": 4000000, "messages": 1500, "tools": 64 },
@@ -284,17 +294,23 @@
     "per_key": {
       "public": 4000000,
       "wyoming": 4000000,
-      "private": 4000000
+      "private": 4000000,
+      "bosl-public": 4000000,
+      "bosl-private": 4000000
     },
     "per_client": {
       "public": 1000000,
       "wyoming": 1000000,
-      "private": 1000000
+      "private": 1000000,
+      "bosl-public": 1000000,
+      "bosl-private": 1000000
     },
     "per_user": {
       "public": 1000000,
       "wyoming": 1000000,
-      "private": 1000000
+      "private": 1000000,
+      "bosl-public": 1000000,
+      "bosl-private": 1000000
     }
   }
 }
