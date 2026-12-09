@@ -2980,7 +2980,12 @@ def test_shipped_tiers_extend_without_changing_their_lists():
     assert p.route_for_tier("deepseek-nimbus", "private")[0] == "nimbus2"
     p.SERVED.clear()
     assert not p.model_in_tier("gemma", "private")
-    assert len(pub) == 9 and "gpt-oss" not in pub and "gemma-small" not in pub
+    assert len(pub) == 10 and "gpt-oss" not in pub and "gemma-small" not in pub
+    assert "qwen4-35b-a3b" in pub and "qwen4-35b-a3b" in p.TIERS["wyoming"]["models"]
+    # bosl takes private's list, default and limits until it gets models of its own.
+    assert p.TIERS["bosl"]["models"] == prv
+    assert p.TIERS["bosl"]["default_model"] == p.TIERS["private"]["default_model"]
+    assert p.TIERS["bosl"]["limits"] == p.TIERS["private"]["limits"]
     assert p.TIERS["private"]["auto"] == ()
     assert p.TIERS["public"]["default_model"] == "deepseek-v4-flash"
     assert p.TIERS["private"]["default_model"] == "deepseek/deepseek-v4.1-flash-1017"
@@ -3147,14 +3152,14 @@ def test_automatic_tier_follows_what_the_server_serves():
                  "minimax-m2", "gemma", "gemma-small", "cuda", "kubernetes"})
     assert p.model_in_tier("nemotron-3.5-lightning", "public")
     assert p.model_in_tier("nemotron-3.5-lightning", "benchmark-free")
-    assert not p.model_in_tier("qwen4-35b-a3b", "public")                      # rotated out
+    assert not p.model_in_tier("qwen3.8", "public")                      # rotated out
     assert not p.model_in_tier("cuda", "public")                      # NRP is manual
     ids = [m["id"] for m in p.tier_model_list("public")]
     assert ids[0] == "deepseek-v4-flash" and ids[-1] == "nemotron-3.5-lightning"
-    assert "qwen4-35b-a3b" not in ids and "cuda" not in ids
+    assert "qwen3.8" not in ids and "cuda" not in ids
     # The server rotates: the tier follows with no config change.
-    _served(p, nimbus={"qwen4-35b-a3b"}, nimbus2={"deepseek-nimbus"})
-    assert p.model_in_tier("qwen4-35b-a3b", "public") and not p.model_in_tier("nemotron-3.5-lightning", "public")
+    _served(p, nimbus={"qwen3.8"}, nimbus2={"deepseek-nimbus"})
+    assert p.model_in_tier("qwen3.8", "public") and not p.model_in_tier("nemotron-3.5-lightning", "public")
     p.SERVED.clear()
 
 

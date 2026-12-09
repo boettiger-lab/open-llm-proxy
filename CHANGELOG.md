@@ -8,7 +8,15 @@ See [Releases](README.md#releases) for how a release is cut.
 
 ## [Unreleased]
 
+### Added
+- **A `bosl` tier for the BOSL High Seas apps.** It extends `private`, so it offers the
+  private list for now, and can take models of its own later without touching private.
+  Its budgets match private's.
+
 ### Changed
+- **`qwen4-35b-a3b` is listed in the public and wyoming tiers**, as it already was in
+  private. Both tiers already offered it through `auto: ["dse"]` while a DSE host served
+  it; it is now a declared member of each list.
 - **`glm-5.3-flash` lists low, high and max, with max as its default.** `max` joins the
   shared reasoning levels, for models whose top setting is above `high`. A level may now
   translate to `{"server_default": true}`, which sends no reasoning field. GLM's `max`
