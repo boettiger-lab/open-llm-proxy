@@ -9,9 +9,9 @@ See [Releases](README.md#releases) for how a release is cut.
 ## [Unreleased]
 
 ### Added
-- **A `bosl` tier for the BOSL High Seas apps.** It extends `private`, so it offers the
-  private list for now, and can take models of its own later without touching private.
-  Its budgets match private's.
+- **`bosl-public` and `bosl-private` tiers for the BOSL High Seas apps.** They extend
+  `public` and `private`, so each app keeps its current list for now and can take models
+  of its own later without touching the shared tiers. Their budgets match their parents'.
 
 ### Changed
 - **`qwen4-35b-a3b` is listed in the public and wyoming tiers**, as it already was in

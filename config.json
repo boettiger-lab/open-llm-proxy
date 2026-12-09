@@ -204,7 +204,11 @@
         "qwen4-35b-a3b"
       ]
     },
-    "bosl": {
+    "bosl-public": {
+      "extends": "public",
+      "models": []
+    },
+    "bosl-private": {
       "extends": "private",
       "models": []
     },
@@ -291,19 +295,22 @@
       "public": 4000000,
       "wyoming": 4000000,
       "private": 4000000,
-      "bosl": 4000000
+      "bosl-public": 4000000,
+      "bosl-private": 4000000
     },
     "per_client": {
       "public": 1000000,
       "wyoming": 1000000,
       "private": 1000000,
-      "bosl": 1000000
+      "bosl-public": 1000000,
+      "bosl-private": 1000000
     },
     "per_user": {
       "public": 1000000,
       "wyoming": 1000000,
       "private": 1000000,
-      "bosl": 1000000
+      "bosl-public": 1000000,
+      "bosl-private": 1000000
     }
   }
 }

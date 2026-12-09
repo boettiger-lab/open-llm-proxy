@@ -61,7 +61,7 @@ falls back to NRP, which does not serve it.
 
 ### Model tiers and model settings
 
-The proxy keeps curated model lists in `config.json`, one per tier: public apps, private (signed-in) apps, the wyoming and bosl apps, and the benchmark. Nothing else is configured per app.
+The proxy keeps curated model lists in `config.json`, one per tier: public apps, private (signed-in) apps, the wyoming and BOSL High Seas apps, and the benchmark. Nothing else is configured per app.
 
 ```json
 "tiers": {
@@ -95,7 +95,7 @@ The proxy keeps curated model lists in `config.json`, one per tier: public apps,
 - **`upstream_timeout_seconds`.** A tier can set its own budget for each upstream call, in place of the deployment's `UPSTREAM_TIMEOUT_SECONDS` (see [No streaming](#no-streaming-by-design)). Both benchmark tiers set 14400 (4 hours, #190) to match glen-benchmark's per-call budget; apps cap their own calls far lower, so they keep the 20-minute default. It is inherited through `extends`, and only `read` changes.
 - **Adding a tier.** Add a block to `tiers`, usually extending an existing one, and give a key the prefix `<tier>/` in the keys file. Add budget limits for it under `budgets` if it needs any; a tier with none has no limit.
 - **Model settings.** The top-level `models` map holds settings for each model id that a client applies: `label`, `temperature`, `top_p`, `seed`, `max_tokens`, `llm_timeout_seconds`, `reasoning_toggle`, `reasoning_default` and `prompt_cache`, with the meanings of glen's `llm_models` fields. `GET /v1/models` returns them as `settings` on each entry. They are defaults for the client, not limits: an app's own `llm_models` entry overrides them, and the proxy enforces nothing from them. Other keys pass through with a startup warning. Limits the proxy does enforce stay on the provider, as below.
-- **`bosl`.** The BOSL High Seas apps' tier. It extends `private`, so it has the private list, default, limits and transcription model, and its own budgets at the private numbers. Models meant only for BOSL go in its own `models`. The signed-in app's key is `bosl/bosl-high-seas-private`.
+- **`bosl-public` and `bosl-private`.** The BOSL High Seas apps' tiers. `bosl-public` extends `public` and is used by the open app's key, `bosl-public/bosl-high-seas`; `bosl-private` extends `private` and is used by the signed-in app's key, `bosl-private/bosl-high-seas-private`. Each has its parent's list, default, limits and transcription model, and budgets at its parent's numbers. Models meant only for BOSL go in the tier's own `models`. The public one follows the public rules: no model on the main `OPENROUTER_KEY`.
 - **The benchmark tiers (#175).** glen-benchmark runs free and paid models on separate keys, so a run's spend is always deliberate and attributable.
   - `wyoming` is the public list without `deepseek-or`, with the same DSE `auto` providers, default, limits and budgets. The wyoming app must never offer an OpenRouter model (#219), and its `wyoming/wyoming` key uses this tier.
   - `benchmark-free` holds only NRP and DSE models, including the NRP judges. The `benchmark-free/glen-benchmark` key uses it.

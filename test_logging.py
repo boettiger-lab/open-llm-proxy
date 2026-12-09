@@ -2982,10 +2982,12 @@ def test_shipped_tiers_extend_without_changing_their_lists():
     assert not p.model_in_tier("gemma", "private")
     assert len(pub) == 10 and "gpt-oss" not in pub and "gemma-small" not in pub
     assert "qwen4-35b-a3b" in pub and "qwen4-35b-a3b" in p.TIERS["wyoming"]["models"]
-    # bosl takes private's list, default and limits until it gets models of its own.
-    assert p.TIERS["bosl"]["models"] == prv
-    assert p.TIERS["bosl"]["default_model"] == p.TIERS["private"]["default_model"]
-    assert p.TIERS["bosl"]["limits"] == p.TIERS["private"]["limits"]
+    # The bosl tiers take their parents' lists, defaults and limits until they
+    # get models of their own; the public app never sees private's paid models.
+    for bosl, parent in (("bosl-public", "public"), ("bosl-private", "private")):
+        for field in ("models", "default_model", "limits", "auto"):
+            assert p.TIERS[bosl][field] == p.TIERS[parent][field]
+    assert not p.model_in_tier("deepseek/deepseek-v4.1-flash-1017", "bosl-public")
     assert p.TIERS["private"]["auto"] == ()
     assert p.TIERS["public"]["default_model"] == "deepseek-v4-flash"
     assert p.TIERS["private"]["default_model"] == "deepseek/deepseek-v4.1-flash-1017"
