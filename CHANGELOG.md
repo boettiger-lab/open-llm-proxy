@@ -27,6 +27,8 @@ See [Releases](README.md#releases) for how a release is cut.
   of its own later without touching the shared tiers. Their budgets match their parents'.
 
 ### Changed
+- **`bosl-private` defaults to `amazon/ergo-1.0:nitro`.** BOSL's signed-in High Seas app
+  opens on Ergo 1.0 Nitro. Its list is unchanged, and `bosl-public` keeps public's default.
 - **Public tier pruned to fast models.** Public and wyoming now list `deepseek-v4-flash`
   (still the default), `qwen3-small`, `qwen4-35b-a3b` and `qwen3.8`, plus `deepseek-or`
   in public only, and keep `auto: ["dse"]`. `glm-5`, `kimi`, `qwen3`, `minimax-m2` and

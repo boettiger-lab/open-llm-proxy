@@ -3014,11 +3014,14 @@ def test_shipped_tiers_extend_without_changing_their_lists():
     assert p.TIERS["wyoming"]["models"] == tuple(m for m in pub if m != "deepseek-or")
     for gone in ("glm-5", "kimi", "qwen3", "minimax-m2", "gemma"):
         assert not p.model_in_tier(gone, "public") and not p.model_in_tier(gone, "wyoming")
-    # The bosl tiers take their parents' lists, defaults and limits until they
+    # The bosl tiers take their parents' lists and limits until they
     # get models of their own; the public app never sees private's paid models.
     for bosl, parent in (("bosl-public", "public"), ("bosl-private", "private")):
-        for field in ("models", "default_model", "limits", "auto"):
+        for field in ("models", "limits", "auto"):
             assert p.TIERS[bosl][field] == p.TIERS[parent][field]
+    # BOSL's signed-in app opens on Ergo; the public one keeps its parent's default.
+    assert p.TIERS["bosl-public"]["default_model"] == p.TIERS["public"]["default_model"]
+    assert p.TIERS["bosl-private"]["default_model"] == "amazon/ergo-1.0:nitro"
     assert not p.model_in_tier("deepseek/deepseek-v4.1-flash-1017", "bosl-public")
     assert p.TIERS["private"]["auto"] == ()
     assert p.TIERS["public"]["default_model"] == "deepseek-v4-flash"

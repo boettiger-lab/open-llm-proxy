@@ -206,6 +206,7 @@
     },
     "bosl-private": {
       "extends": "private",
+      "default_model": "amazon/ergo-1.0:nitro",
       "models": []
     },
     "dse": {
