@@ -1358,7 +1358,7 @@ def _ds_request(p, **kw):
 
 def test_nrp_429_falls_back_to_deepseek_nimbus():
     p = _reload(PROXY_KEY="testkey")
-    assert p.FALLBACKS["deepseek-v4-flash"] == ("deepseek-nimbus",)
+    assert p.FALLBACKS["deepseek-v4-flash"] == ("qwen3.8", "qwen4-35b-a3b", "deepseek-nimbus")
     p._log_buffer.clear()
     posts, run = _fallback_harness(p, primary_status=429)
     result = run(_ds_request(p, enable_thinking=True))
@@ -1374,6 +1374,26 @@ def test_nrp_429_falls_back_to_deepseek_nimbus():
     assert resp[0]["fallback_from"]["provider"] == "nrp"
     assert resp[0]["fallback_from"]["status"] == 429
     assert "error" not in resp[0]
+
+
+def test_nrp_falls_back_to_whichever_dse_model_is_served_in_order():
+    """deepseek-v4-flash falls back to qwen3.8, then qwen4-35b-a3b, then
+    deepseek-nimbus, skipping any that no DSE host serves or the tier lacks."""
+    from unittest.mock import patch
+    p = _reload(PROXY_KEY="testkey")
+    keyed = {h: dict(p.PROVIDERS[h], api_key="k") for h in ("nimbus", "nimbus2", "nimbus3", "gemma4-nimbus")}
+    with patch.dict(p.PROVIDERS, keyed):
+        _served(p, nimbus={"qwen4-35b-a3b"}, nimbus2={"qwen3.8"}, nimbus3=set(), **{"gemma4-nimbus": set()})
+        assert [(h, m) for h, _, m in p.fallback_routes("deepseek-v4-flash", "public")] == \
+            [("nimbus2", "qwen3.8"), ("nimbus", "qwen4-35b-a3b")]
+        _served(p, nimbus={"qwen4-35b-a3b"}, nimbus2=set(), nimbus3=set(), **{"gemma4-nimbus": set()})
+        assert [m for _, _, m in p.fallback_routes("deepseek-v4-flash", "public")] == ["qwen4-35b-a3b"]
+        assert [m for _, _, m in p.fallback_routes("deepseek-or", "public")
+                if m != "deepseek-v4-flash"] == ["qwen4-35b-a3b"]
+        # private lists qwen4-35b-a3b and deepseek-nimbus, not qwen3.8
+        _served(p, nimbus={"qwen3.8"}, nimbus2={"deepseek-nimbus"}, nimbus3=set(), **{"gemma4-nimbus": set()})
+        assert [m for _, _, m in p.fallback_routes("deepseek-v4-flash", "private")] == ["deepseek-nimbus"]
+    p.SERVED.clear()
 
 
 def test_connection_failure_and_5xx_fall_back_but_4xx_does_not():

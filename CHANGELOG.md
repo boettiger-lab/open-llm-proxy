@@ -21,6 +21,10 @@ See [Releases](README.md#releases) for how a release is cut.
   than the models kept and are up to five times slower. glen builds its picker from
   `/v1/models`, so app pickers follow with no app change; `bosl-public` follows through
   `extends`. All stay in `benchmark-free`.
+- **NRP `deepseek-v4-flash` falls back to whichever DSE model is hosted**, in order:
+  `qwen3.8`, `qwen4-35b-a3b`, then `deepseek-nimbus`. A substitute no host serves is
+  skipped, so the chain follows the DSE hosting choice. `deepseek-or` uses the same
+  chain after `deepseek-v4-flash`.
 - **`qwen4-35b-a3b` is listed in the public and wyoming tiers**, as it already was in
   private. Both tiers already offered it through `auto: ["dse"]` while a DSE host served
   it; it is now a declared member of each list.

@@ -270,9 +270,15 @@
     "openai/gpt-6-luna": { "label": "GPT-6 Luna (openrouter)", "context_length": 1050000 }
   },
   "fallbacks": {
-    "deepseek-v4-flash": "deepseek-nimbus",
+    "deepseek-v4-flash": [
+      "qwen3.8",
+      "qwen4-35b-a3b",
+      "deepseek-nimbus"
+    ],
     "deepseek-or": [
       "deepseek-v4-flash",
+      "qwen3.8",
+      "qwen4-35b-a3b",
       "deepseek-nimbus"
     ]
   },
