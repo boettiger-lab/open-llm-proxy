@@ -9,6 +9,8 @@ See [Releases](README.md#releases) for how a release is cut.
 ## [Unreleased]
 
 ### Added
+- **NRP's `qwen4-35b-a3b` in `benchmark-free`.** The tier had it only through `auto`
+  while the name meant DSE's copy; after #236 the benchmark key got a 403 for it.
 - **A `dse` tier for apps that want no outside provider.** It offers only DSE-hosted
   models: `qwen3.8` (default), `qwen4-nimbus`, `deepseek-nimbus` and whatever else a DSE
   host serves. Limits and budgets match public. Keys take the prefix `dse/`.

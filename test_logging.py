@@ -3679,6 +3679,9 @@ def test_dse_tier_offers_only_dse_models():
     # both qwen4 copies, each where its name says
     assert p.route_for_tier("qwen4-35b-a3b", "public")[0] == "nrp"
     assert p.route_for_tier("qwen4-nimbus", "public")[0] == "nimbus"
+    # benchmark-free names NRP's copy; DSE's comes through auto
+    assert p.route_for_tier("qwen4-35b-a3b", "benchmark-free")[0] == "nrp"
+    assert p.route_for_tier("qwen4-nimbus", "benchmark-free")[0] == "nimbus"
     assert p.model_has_thinking_switch("nrp", "qwen4-35b-a3b")
     assert p.model_has_thinking_switch("nimbus", "qwen4-nimbus")
     p.SERVED.clear()

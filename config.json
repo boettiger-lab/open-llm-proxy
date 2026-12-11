@@ -236,7 +236,8 @@
         "minimax-m2",
         "gemma",
         "gemma-small",
-        "deepseek-nimbus"
+        "deepseek-nimbus",
+        "qwen4-35b-a3b"
       ],
       "auto": [
         "dse"
