@@ -2951,7 +2951,7 @@ def test_shipped_benchmark_tiers_split_free_from_paid():
     for judge in ("deepseek-v4-flash", "glm-5", "qwen3"):   # glen's NRP judge panels
         assert p.model_in_tier(judge, "benchmark-free"), judge
     assert len(paid["models"]) == 9 and paid["auto"] == ()
-    assert "amazon/ergo-1.0:nitro" in paid["models"] and not p.model_in_tier("amazon/ergo-1.0:nitro", "private")
+    assert "amazon/ergo-1.0:nitro" in paid["models"] and not p.model_in_tier("amazon/ergo-1.0:nitro", "public")
     assert not set(paid["models"]) & set(free["models"])
     listed = {m["id"]: m["provider"] for m in p.tier_model_list("benchmark-paid")}
     assert set(listed.values()) == {"openrouter-benchmark"}, listed
@@ -2994,7 +2994,10 @@ def test_shipped_tiers_extend_without_changing_their_lists():
     p = importlib.reload(llm_proxy)
     pub, prv = (p.TIERS[t]["models"] for t in ("public", "private"))
     assert prv == ("deepseek/deepseek-v4.1-flash-1017", "deepseek/deepseek-v4.1-flash-1017:nitro",
-                   "deepseek-v4-flash", "qwen3", "deepseek-nimbus", "qwen4-35b-a3b")
+                   "deepseek-v4-flash", "qwen3", "deepseek-nimbus", "qwen4-35b-a3b",
+                   "amazon/ergo-1.0:nitro")
+    assert p.route_for_tier("amazon/ergo-1.0:nitro", "private")[0] == "openrouter"
+    assert p.route_for_tier("amazon/ergo-1.0:nitro", "benchmark-paid")[0] == "openrouter-benchmark"
     assert p.route_for_tier("qwen3", "private")[0] == "nrp"
     _served(p, nimbus3={"qwen4-35b-a3b"}, nimbus2={"deepseek-nimbus"})
     assert p.route_for_tier("qwen4-35b-a3b", "private")[0] == "nimbus3"
