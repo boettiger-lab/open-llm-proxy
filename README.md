@@ -65,7 +65,7 @@ The proxy keeps curated model lists in `config.json`, one per tier: public apps,
 
 ```json
 "tiers": {
-  "public":    {"default_model": "deepseek-v4-flash", "models": ["deepseek-v4-flash", "qwen3", ...]},
+  "public":    {"default_model": "deepseek-v4-flash", "models": ["deepseek-v4-flash", "qwen3-small", ...]},
   "private":   {"default_model": "deepseek/deepseek-v4.1-flash-1017",
                 "models": ["deepseek/deepseek-v4.1-flash-1017", "deepseek-v4-flash", ...]},
   "benchmark-free": {"models": ["deepseek-v4-flash", "glm-5", ...], "auto": ["nimbus", ...]},
@@ -88,6 +88,7 @@ The proxy keeps curated model lists in `config.json`, one per tier: public apps,
 - **The transcription model (#207).** A tier's `transcription_model` is the model a client sends voice input to. `GET /v1/models` names it beside `default_model`. The tier may call it even when it is not in `models`, and it is not listed among the chat models. It is inherited through `extends`.
 - **Speech-to-text providers (#207).** A provider with `"api": "audio_transcriptions"` is an OpenAI-style `/v1/audio/transcriptions` server (whisper-cirrus runs speaches). A client calls it like any chat model, with the audio as an `input_audio` content part; the proxy uploads the audio and answers with the transcript as a chat completion. A call with no audio gets a 400. The recording is never logged: request rows carry `[input_audio wav, N bytes]` in its place.
 - **Why public is mostly lab-hosted.** Public apps are open relays: anyone can POST to their `/api/llm/`. That's how the November 2026 prober reached the proxy. So the public list holds NRP- and DSE-hosted models, plus one paid model, `deepseek-or` (OpenRouter's DeepSeek V4 Flash 1017 checkpoint), which runs on its own OpenRouter key with a daily credit limit (`openrouter-public`, see [Fallback models](#fallback-models)). Once the limit is spent, or on a deployment without that key, its calls go to NRP's `deepseek-v4-flash` and then DSE's. Never put a model on the main `OPENROUTER_KEY` in the public tier.
+- **The public list follows the benchmark, and speed decides.** On the [glen-benchmark](https://boettiger-lab.github.io/glen-benchmark/) judge-free leaderboard (2026-12-09, 75 questions × 3 trials) every model public offered scored 0.95–0.98 with overlapping intervals, so public keeps only the fast NRP models: `deepseek-v4-flash` (the default, about 74 s a question) and `qwen3-small` (about 46 s). It dropped `glm-5` (top accuracy, but a 5.7-minute median), `minimax-m2` (4.3 minutes), `qwen3` (2.5 minutes, matched by `qwen3-small`), `gemma` (behind `qwen3-small` on both axes) and `kimi` (now an NRP alias of the `glm-5` model). NRP is the default because it serves many users at once; the DSE hosts run one request at a time, so their benchmark speeds will not hold under load. DSE models still reach public through `auto`, which shows only what a DSE host serves right now, so which models DSE hosts decides what users see. `qwen4-35b-a3b` and `qwen3.8`, the fastest and most accurate DSE models, are listed by name so they sort first when hosted. All dropped models stay in `benchmark-free`.
 - **The private list is short on purpose.** Private apps get OpenRouter's DeepSeek V4 Flash 1017 checkpoint (the default, with OpenRouter's default price-weighted provider routing), the same model with `:nitro` (OpenRouter sorts its providers by throughput, at a higher price), and NRP's `deepseek-v4-flash` and `gemma` and DSE's `deepseek-nimbus`. It does not extend public.
 - **`extends`.** A tier that extends another (or a list of others) gets the parent's models first, in order, then its own. It inherits the parent's `default_model` and `transcription_model` unless it sets its own. Unknown parents and cycles stop the proxy at startup.
 - **Adding a model.** To offer a new model to every private app, add one line to `tiers.private.models`. Private does not inherit public, and the benchmark tiers inherit neither.
@@ -180,14 +181,14 @@ When the backend for a model refuses a call, the proxy retries it on substitutes
 
 ```json
 "fallbacks": {
-  "deepseek-v4-flash": "deepseek-nimbus",
-  "deepseek-or": ["deepseek-v4-flash", "deepseek-nimbus"]
+  "deepseek-v4-flash": ["qwen3.8", "qwen4-35b-a3b", "deepseek-nimbus"],
+  "deepseek-or": ["deepseek-v4-flash", "qwen3.8", "qwen4-35b-a3b", "deepseek-nimbus"]
 }
 ```
 
 - **What moves on:** a status in the refusing provider's `fallback_statuses` (default 429, 500, 502, 503 and 504), or no connection at all. Any other 4xx is the request's own fault and is returned. A read timeout is returned too, because the caller has already waited.
 - **The list is the whole chain.** A substitute's own `fallbacks` entry is not followed.
-- **Skipped substitutes:** one outside the caller's tier, one that routes nowhere, or one whose provider has no API key.
+- **Skipped substitutes:** one outside the caller's tier, one that routes nowhere, one no host is serving right now, or one whose provider has no API key. So the shipped chain sends a refused NRP `deepseek-v4-flash` call to whichever DSE model is hosted, in order of preference: `qwen3.8`, then `qwen4-35b-a3b`, then `deepseek-nimbus` (which private and benchmark-free still list).
 - **Spending caps.** An OpenRouter key with a credit limit refuses calls once the limit is spent, with a 402 or 403. Give that key its own provider and add those statuses to its `fallback_statuses`, and callers move on to NRP or DSE instead of seeing the error. The shipped config does this for the public tier's DeepSeek:
 
   ```json

@@ -154,14 +154,9 @@
       "models": [
         "deepseek-v4-flash",
         "deepseek-or",
-        "glm-5",
-        "kimi",
-        "qwen3",
         "qwen3-small",
-        "minimax-m2",
-        "gemma",
-        "deepseek-nimbus",
-        "qwen4-35b-a3b"
+        "qwen4-35b-a3b",
+        "qwen3.8"
       ],
       "auto": [
         "dse"
@@ -178,14 +173,9 @@
       "transcription_model": "parakeet",
       "models": [
         "deepseek-v4-flash",
-        "glm-5",
-        "kimi",
-        "qwen3",
         "qwen3-small",
-        "minimax-m2",
-        "gemma",
-        "deepseek-nimbus",
-        "qwen4-35b-a3b"
+        "qwen4-35b-a3b",
+        "qwen3.8"
       ],
       "auto": [
         "dse"
@@ -280,9 +270,15 @@
     "openai/gpt-6-luna": { "label": "GPT-6 Luna (openrouter)", "context_length": 1050000 }
   },
   "fallbacks": {
-    "deepseek-v4-flash": "deepseek-nimbus",
+    "deepseek-v4-flash": [
+      "qwen3.8",
+      "qwen4-35b-a3b",
+      "deepseek-nimbus"
+    ],
     "deepseek-or": [
       "deepseek-v4-flash",
+      "qwen3.8",
+      "qwen4-35b-a3b",
       "deepseek-nimbus"
     ]
   },
