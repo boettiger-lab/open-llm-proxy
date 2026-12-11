@@ -9,6 +9,8 @@ See [Releases](README.md#releases) for how a release is cut.
 ## [Unreleased]
 
 ### Added
+- **`amazon/ergo-1.0:nitro` in the `benchmark-paid` tier (#233)**, so glen-benchmark can
+  screen Amazon Ergo. `:nitro` sorts OpenRouter's hosts by throughput. No app tier gets it.
 - **`bosl-public` and `bosl-private` tiers for the BOSL High Seas apps.** They extend
   `public` and `private`, so each app keeps its current list for now and can take models
   of its own later without touching the shared tiers. Their budgets match their parents'.
