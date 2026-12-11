@@ -9,6 +9,15 @@ See [Releases](README.md#releases) for how a release is cut.
 ## [Unreleased]
 
 ### Added
+- **A `dse` tier for apps that want no outside provider.** It offers only DSE-hosted
+  models: `qwen3.8` (default), `qwen4-nimbus`, `deepseek-nimbus` and whatever else a DSE
+  host serves. Limits and budgets match public. Keys take the prefix `dse/`.
+- **`qwen4-nimbus`: DSE's copy of Qwen4 35B-A3B, selectable on its own.** NRP now also
+  serves `qwen4-35b-a3b`, and discovery was sending every call for that name to NRP. The
+  DSE group now aliases its copy as `qwen4-nimbus`. Plain `qwen4-35b-a3b` is NRP's
+  (labelled "(NRP)", with an `enable_thinking` switch). Public, wyoming and private list
+  both. The `deepseek-v4-flash` and `deepseek-or` fallbacks use `qwen4-nimbus`, so they
+  stay on DSE when NRP refuses a call.
 - **`amazon/ergo-1.0:nitro` in the private tier**, labelled "Ergo 1.0 Nitro (openrouter)",
   on the main OpenRouter key. `bosl-private` gets it through `extends`; no public tier does.
 - **`amazon/ergo-1.0:nitro` in the `benchmark-paid` tier (#233)**, so glen-benchmark can
