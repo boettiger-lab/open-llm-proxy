@@ -904,7 +904,7 @@ def test_exact_ids_are_not_claimed_by_another_providers_prefix():
         assert p.get_provider_for_model(model)[0] == "nrp", f"{model} escaped to nimbus"
 
     # Exact ids still win, so the private endpoints keep their traffic.
-    for model in ("qwen4-35b-a3b", "qwen3.8", "gemma4"):
+    for model in ("qwen4-nimbus", "qwen3.8", "gemma4"):
         assert p.PROVIDERS[p.get_provider_for_model(model)[0]]["group"] == "dse", model
     assert p.get_provider_for_model("qwen3-8")[0] == "vllm-cirrus"
 
@@ -1358,7 +1358,7 @@ def _ds_request(p, **kw):
 
 def test_nrp_429_falls_back_to_deepseek_nimbus():
     p = _reload(PROXY_KEY="testkey")
-    assert p.FALLBACKS["deepseek-v4-flash"] == ("qwen3.8", "qwen4-35b-a3b", "deepseek-nimbus")
+    assert p.FALLBACKS["deepseek-v4-flash"] == ("qwen3.8", "qwen4-nimbus", "deepseek-nimbus")
     p._log_buffer.clear()
     posts, run = _fallback_harness(p, primary_status=429)
     result = run(_ds_request(p, enable_thinking=True))
@@ -1377,20 +1377,20 @@ def test_nrp_429_falls_back_to_deepseek_nimbus():
 
 
 def test_nrp_falls_back_to_whichever_dse_model_is_served_in_order():
-    """deepseek-v4-flash falls back to qwen3.8, then qwen4-35b-a3b, then
+    """deepseek-v4-flash falls back to qwen3.8, then qwen4-nimbus, then
     deepseek-nimbus, skipping any that no DSE host serves or the tier lacks."""
     from unittest.mock import patch
     p = _reload(PROXY_KEY="testkey")
     keyed = {h: dict(p.PROVIDERS[h], api_key="k") for h in ("nimbus", "nimbus2", "nimbus3", "gemma4-nimbus")}
     with patch.dict(p.PROVIDERS, keyed):
-        _served(p, nimbus={"qwen4-35b-a3b"}, nimbus2={"qwen3.8"}, nimbus3=set(), **{"gemma4-nimbus": set()})
+        _served(p, nimbus={"qwen4-nimbus"}, nimbus2={"qwen3.8"}, nimbus3=set(), **{"gemma4-nimbus": set()})
         assert [(h, m) for h, _, m in p.fallback_routes("deepseek-v4-flash", "public")] == \
-            [("nimbus2", "qwen3.8"), ("nimbus", "qwen4-35b-a3b")]
-        _served(p, nimbus={"qwen4-35b-a3b"}, nimbus2=set(), nimbus3=set(), **{"gemma4-nimbus": set()})
-        assert [m for _, _, m in p.fallback_routes("deepseek-v4-flash", "public")] == ["qwen4-35b-a3b"]
+            [("nimbus2", "qwen3.8"), ("nimbus", "qwen4-nimbus")]
+        _served(p, nimbus={"qwen4-nimbus"}, nimbus2=set(), nimbus3=set(), **{"gemma4-nimbus": set()})
+        assert [m for _, _, m in p.fallback_routes("deepseek-v4-flash", "public")] == ["qwen4-nimbus"]
         assert [m for _, _, m in p.fallback_routes("deepseek-or", "public")
-                if m != "deepseek-v4-flash"] == ["qwen4-35b-a3b"]
-        # private lists qwen4-35b-a3b and deepseek-nimbus, not qwen3.8
+                if m != "deepseek-v4-flash"] == ["qwen4-nimbus"]
+        # private lists qwen4-nimbus and deepseek-nimbus, not qwen3.8
         _served(p, nimbus={"qwen3.8"}, nimbus2={"deepseek-nimbus"}, nimbus3=set(), **{"gemma4-nimbus": set()})
         assert [m for _, _, m in p.fallback_routes("deepseek-v4-flash", "private")] == ["deepseek-nimbus"]
     p.SERVED.clear()
@@ -1755,7 +1755,7 @@ def test_discovery_lists_only_what_this_deployment_would_actually_route():
 
     p = importlib.reload(llm_proxy)
     catalog = {
-        "https://ellm.nrp-nautilus.io/v1/models": ["qwen3", "glm-5", "deepseek-v4-flash"],
+        "https://ellm.nrp-nautilus.io/v1/models": ["qwen3", "glm-5", "deepseek-v4-flash", "qwen4-35b-a3b"],
         "https://openrouter.ai/api/v1/models": [
             "z-ai/glm-5.2",            # routes to openrouter (prefix)
             "~deepseek/x-latest",      # floating alias, also openrouter
@@ -1775,7 +1775,9 @@ def test_discovery_lists_only_what_this_deployment_would_actually_route():
             "google/gemini-3.7-flash"} <= by_provider["openrouter"]
     assert "google/gemini-3.7-flash" not in by_provider["nrp"]
     assert "anthropic" not in by_provider   # no direct provider since 2026-11-09
-    assert by_provider["nimbus"] == {"qwen4-35b-a3b"}
+    # Both hosts serve "qwen4-35b-a3b": NRP keeps the name, DSE's copy is qwen4-nimbus.
+    assert by_provider["nimbus"] == {"qwen4-nimbus"}
+    assert "qwen4-35b-a3b" in by_provider["nrp"]
 
 
 def test_unreachable_provider_degrades_instead_of_disappearing():
@@ -1870,7 +1872,8 @@ def test_namespaced_id_with_unlisted_vendor_routes_to_openrouter_not_nrp():
         assert p.get_provider_for_model(model)[0] == "openrouter", model
     # bare ids keep falling back to NRP; exact ids still beat everything
     assert p.get_provider_for_model("glm-5")[0] == "nrp"
-    assert p.get_provider_for_model("qwen4-35b-a3b")[0] == "nimbus"
+    assert p.get_provider_for_model("qwen4-nimbus")[0] == "nimbus"
+    assert p.get_provider_for_model("qwen4-35b-a3b")[0] == "nrp"     # NRP's copy
     assert p.get_provider_for_model("qwen3.8")[0] == "nimbus"
     assert p.get_provider_for_model("claude-sonnet-4-6")[0] == "nrp"   # no direct Anthropic
 
@@ -2995,18 +2998,19 @@ def test_shipped_tiers_extend_without_changing_their_lists():
     pub, prv = (p.TIERS[t]["models"] for t in ("public", "private"))
     assert prv == ("deepseek/deepseek-v4.1-flash-1017", "deepseek/deepseek-v4.1-flash-1017:nitro",
                    "deepseek-v4-flash", "qwen3", "deepseek-nimbus", "qwen4-35b-a3b",
-                   "amazon/ergo-1.0:nitro")
+                   "qwen4-nimbus", "amazon/ergo-1.0:nitro")
     assert p.route_for_tier("amazon/ergo-1.0:nitro", "private")[0] == "openrouter"
     assert p.route_for_tier("amazon/ergo-1.0:nitro", "benchmark-paid")[0] == "openrouter-benchmark"
     assert p.route_for_tier("qwen3", "private")[0] == "nrp"
-    _served(p, nimbus3={"qwen4-35b-a3b"}, nimbus2={"deepseek-nimbus"})
-    assert p.route_for_tier("qwen4-35b-a3b", "private")[0] == "nimbus3"
+    _served(p, nimbus3={"qwen4-nimbus"}, nimbus2={"deepseek-nimbus"})
+    assert p.route_for_tier("qwen4-nimbus", "private")[0] == "nimbus3"
     assert p.route_for_tier("deepseek-nimbus", "private")[0] == "nimbus2"
     p.SERVED.clear()
     assert not p.model_in_tier("gemma", "private")
     # public is pruned to the benchmark's fast, accurate NRP models plus what DSE
     # hosts (2026-12-11); wyoming is the same list with no OpenRouter.
-    assert pub == ("deepseek-v4-flash", "deepseek-or", "qwen3-small", "qwen4-35b-a3b", "qwen3.8")
+    assert pub == ("deepseek-v4-flash", "deepseek-or", "qwen3-small", "qwen4-35b-a3b", "qwen3.8",
+                   "qwen4-nimbus")
     assert p.TIERS["wyoming"]["models"] == tuple(m for m in pub if m != "deepseek-or")
     for gone in ("glm-5", "kimi", "qwen3", "minimax-m2", "gemma"):
         assert not p.model_in_tier(gone, "public") and not p.model_in_tier(gone, "wyoming")
@@ -3197,7 +3201,7 @@ def test_unknown_served_list_keeps_declared_behavior():
     """Before a provider has ever answered, nothing is hidden or refused."""
     p = importlib.reload(llm_proxy)
     p.SERVED.clear()
-    assert p.model_available("qwen4-35b-a3b", "nimbus") and p.model_available("typo-model", "nrp")
+    assert p.model_available("qwen4-nimbus", "nimbus") and p.model_available("typo-model", "nrp")
     assert "qwen4-35b-a3b" in [m["id"] for m in p.tier_model_list("public")]
 
 
@@ -3231,7 +3235,7 @@ def test_unserved_model_is_a_logged_404():
     # Rotated off an automatic provider: the same 404, not a tier 403.
     _served(p, nimbus={"nemotron-3.5-lightning"})
     with pytest.raises(p.HTTPException) as ei:
-        run(p.ChatRequest(model="qwen4-35b-a3b", messages=[{"role": "user", "content": "hi"}]))
+        run(p.ChatRequest(model="qwen4-nimbus", messages=[{"role": "user", "content": "hi"}]))
     assert ei.value.status_code == 404 and "serves: nemotron-3.5-lightning" in ei.value.detail
     p.SERVED.clear()
 
@@ -3532,10 +3536,10 @@ def test_models_list_derives_reasoning_toggle_from_thinking_models():
     hand list: on for a model with a thinking switch (listed or discovered), absent
     for one without, dropped for a model with levels, and a hand-set false wins."""
     p = _reload(PROXY_KEY="testkey")
-    _served(p, nimbus={"qwen4-35b-a3b"}, nimbus3={"inkling-2-mini"},
+    _served(p, nimbus={"qwen4-nimbus"}, nimbus3={"inkling-2-mini"},
             nimbus2={"deepseek-nimbus"})
     lst = {m["id"]: m for m in p.tier_model_list("benchmark-free")}
-    for mid in ("deepseek-v4-flash", "glm-5", "qwen3", "deepseek-nimbus", "qwen4-35b-a3b"):
+    for mid in ("deepseek-v4-flash", "glm-5", "qwen3", "deepseek-nimbus", "qwen4-nimbus"):
         assert lst[mid]["settings"]["reasoning_toggle"] is True, mid
     for mid in ("minimax-m2", "inkling-2-mini"):                 # no thinking switch
         assert "reasoning_toggle" not in lst[mid].get("settings", {}), mid
@@ -3564,31 +3568,32 @@ def test_dse_group_expands_to_hosts_that_share_its_settings():
     p = importlib.reload(llm_proxy)
     assert p.PROVIDER_GROUPS == {"dse": list(DSE_HOSTS)}
     ids = set(p.PROVIDERS["nimbus"]["models"])
-    assert {"qwen4-35b-a3b", "qwen3.8", "glm-5.3-flash", "inkling-2-mini",
+    assert {"qwen4-nimbus", "qwen3.8", "glm-5.3-flash", "inkling-2-mini",
             "deepseek-nimbus", "gemma4"} <= ids
     for host in DSE_HOSTS:
         c = p.PROVIDERS[host]
         assert c["group"] == "dse" and set(c["models"]) == ids and c["prefixes"] == []
-        assert c["model_aliases"] == {"deepseek-nimbus": "deepseek-v4-flash"}
-        assert c["thinking_models"]["qwen4-35b-a3b"] == "enable_thinking"
+        assert c["model_aliases"] == {"deepseek-nimbus": "deepseek-v4-flash",
+                                      "qwen4-nimbus": "qwen4-35b-a3b"}
+        assert c["thinking_models"]["qwen4-nimbus"] == "enable_thinking"
         assert c["endpoint"].startswith(f"https://{'vllm-' if host != 'gemma4-nimbus' else ''}{host}.")
     for tier in ("public", "wyoming", "benchmark-free"):
         assert p.TIERS[tier]["auto"] == DSE_HOSTS
 
 
 def test_dse_model_routes_to_whichever_host_serves_it_with_its_settings():
-    """qwen4-35b-a3b moved from vllm-nimbus to vllm-nimbus3 on 2026-12-07 with
+    """qwen4-nimbus moved from vllm-nimbus to vllm-nimbus3 on 2026-12-07 with
     no config change; it keeps its thinking switch there."""
     p = importlib.reload(llm_proxy)
     _served(p, nimbus={"qwen3.8"}, nimbus2={"glm-5.3-flash", "deepseek-nimbus"},
-            nimbus3={"qwen4-35b-a3b"}, gemma4_nimbus=set())
-    assert p.get_provider_for_model("qwen4-35b-a3b")[0] == "nimbus3"
-    assert p.model_has_thinking_switch("nimbus3", "qwen4-35b-a3b")
+            nimbus3={"qwen4-nimbus"}, gemma4_nimbus=set())
+    assert p.get_provider_for_model("qwen4-nimbus")[0] == "nimbus3"
+    assert p.model_has_thinking_switch("nimbus3", "qwen4-nimbus")
     assert p.get_provider_for_model("glm-5.3-flash")[0] == "nimbus2"
     assert p.model_levels("nimbus2", "glm-5.3-flash") == ["low", "high", "max"]
-    assert p.route_for_tier("qwen4-35b-a3b", "private")[0] == "nimbus3"
+    assert p.route_for_tier("qwen4-nimbus", "private")[0] == "nimbus3"
     ids = [m["id"] for m in p.tier_model_list("public")]
-    assert {"qwen4-35b-a3b", "qwen3.8", "glm-5.3-flash"} <= set(ids)
+    assert {"qwen4-nimbus", "qwen3.8", "glm-5.3-flash"} <= set(ids)
     # Served nowhere: the first host answers "not currently served"; never NRP.
     assert p.get_provider_for_model("inkling-2-mini")[0] == "nimbus"
     assert not p.model_available("inkling-2-mini", "nimbus")
@@ -3649,4 +3654,28 @@ def test_glm_max_level_sends_nothing_and_is_the_default():
     posts.clear()
     _chat(p, client, model="glm-5.3-flash", reasoning_effort="low")
     assert posts[0][1]["reasoning_effort"] == "low"
+    p.SERVED.clear()
+
+
+def test_dse_tier_offers_only_dse_models():
+    """The `dse` tier is for apps that want no outside provider: DSE models only,
+    listed or discovered, and no fallback that leaves DSE."""
+    p = _reload(PROXY_KEY="testkey")
+    t = p.TIERS["dse"]
+    assert t["models"] == ("qwen3.8", "qwen4-nimbus", "deepseek-nimbus")
+    assert t["default_model"] == "qwen3.8"
+    assert set(t["auto"]) == {"nimbus", "nimbus2", "nimbus3", "gemma4-nimbus"}
+    _served(p, nimbus={"qwen3.8", "qwen4-nimbus"}, nimbus2={"mimo-v2.6-flash"},
+            nimbus3=set(), nrp={"qwen4-35b-a3b", "deepseek-v4-flash"})
+    ids = {m["id"]: m["provider"] for m in p.tier_model_list("dse")}
+    assert ids == {"qwen3.8": "nimbus", "qwen4-nimbus": "nimbus", "mimo-v2.6-flash": "nimbus2"}
+    assert all(p.PROVIDERS[prov]["group"] == "dse" for prov in ids.values())
+    for outside in ("qwen4-35b-a3b", "deepseek-v4-flash", "deepseek-or",
+                    "deepseek/deepseek-v4.1-flash-1017", "amazon/ergo-1.0:nitro"):
+        assert not p.model_in_tier(outside, "dse"), outside
+    # both qwen4 copies, each where its name says
+    assert p.route_for_tier("qwen4-35b-a3b", "public")[0] == "nrp"
+    assert p.route_for_tier("qwen4-nimbus", "public")[0] == "nimbus"
+    assert p.model_has_thinking_switch("nrp", "qwen4-35b-a3b")
+    assert p.model_has_thinking_switch("nimbus", "qwen4-nimbus")
     p.SERVED.clear()

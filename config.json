@@ -13,7 +13,8 @@
         "qwen3-4bit": "enable_thinking",
         "glm-5": "enable_thinking",
         "gemma": "enable_thinking",
-        "gemma-small-e4b": "enable_thinking"
+        "gemma-small-e4b": "enable_thinking",
+        "qwen4-35b-a3b": "enable_thinking"
       },
       "reasoning_levels": {},
       "model_prefixes": []
@@ -94,10 +95,11 @@
         "gemma4"
       ],
       "model_aliases": {
-        "deepseek-nimbus": "deepseek-v4-flash"
+        "deepseek-nimbus": "deepseek-v4-flash",
+        "qwen4-nimbus": "qwen4-35b-a3b"
       },
       "thinking_models": {
-        "qwen4-35b-a3b": "enable_thinking",
+        "qwen4-nimbus": "enable_thinking",
         "qwen3.8": "enable_thinking",
         "nemotron-3.5-lightning": "enable_thinking",
         "mimo-v2.6-flash": "enable_thinking",
@@ -156,7 +158,8 @@
         "deepseek-or",
         "qwen3-small",
         "qwen4-35b-a3b",
-        "qwen3.8"
+        "qwen3.8",
+        "qwen4-nimbus"
       ],
       "auto": [
         "dse"
@@ -175,7 +178,8 @@
         "deepseek-v4-flash",
         "qwen3-small",
         "qwen4-35b-a3b",
-        "qwen3.8"
+        "qwen3.8",
+        "qwen4-nimbus"
       ],
       "auto": [
         "dse"
@@ -192,6 +196,7 @@
         "qwen3",
         "deepseek-nimbus",
         "qwen4-35b-a3b",
+        "qwen4-nimbus",
         "amazon/ergo-1.0:nitro"
       ]
     },
@@ -202,6 +207,19 @@
     "bosl-private": {
       "extends": "private",
       "models": []
+    },
+    "dse": {
+      "limits": { "body_bytes": 8000000, "input_chars": 1000000, "messages": 200, "tools": 64 },
+      "default_model": "qwen3.8",
+      "transcription_model": "parakeet",
+      "models": [
+        "qwen3.8",
+        "qwen4-nimbus",
+        "deepseek-nimbus"
+      ],
+      "auto": [
+        "dse"
+      ]
     },
     "benchmark-free": {
       "limits": { "body_bytes": 16000000, "input_chars": 4000000, "messages": 1500, "tools": 64 },
@@ -253,7 +271,8 @@
     "minimax-m2": { "label": "minimax-m2 (NRP)", "context_length": 1048576 },
     "gemma": { "label": "gemma (NRP)", "context_length": 262144 },
     "gemma-small": { "label": "gemma-small (NRP)", "context_length": 262144 },
-    "qwen4-35b-a3b": { "label": "qwen4-35b-a3b (DSE)" },
+    "qwen4-35b-a3b": { "label": "qwen4-35b-a3b (NRP)" },
+    "qwen4-nimbus": { "label": "qwen4-35b-a3b (DSE)" },
     "qwen3.8": { "label": "qwen3.8 (DSE)" },
     "deepseek-nimbus": { "label": "deepseek-nimbus (DSE)" },
     "nemotron-3.5-lightning": { "label": "nemotron-3.5-lightning (DSE)" },
@@ -275,13 +294,13 @@
   "fallbacks": {
     "deepseek-v4-flash": [
       "qwen3.8",
-      "qwen4-35b-a3b",
+      "qwen4-nimbus",
       "deepseek-nimbus"
     ],
     "deepseek-or": [
       "deepseek-v4-flash",
       "qwen3.8",
-      "qwen4-35b-a3b",
+      "qwen4-nimbus",
       "deepseek-nimbus"
     ]
   },
@@ -295,21 +314,24 @@
       "wyoming": 4000000,
       "private": 4000000,
       "bosl-public": 4000000,
-      "bosl-private": 4000000
+      "bosl-private": 4000000,
+      "dse": 4000000
     },
     "per_client": {
       "public": 1000000,
       "wyoming": 1000000,
       "private": 1000000,
       "bosl-public": 1000000,
-      "bosl-private": 1000000
+      "bosl-private": 1000000,
+      "dse": 1000000
     },
     "per_user": {
       "public": 1000000,
       "wyoming": 1000000,
       "private": 1000000,
       "bosl-public": 1000000,
-      "bosl-private": 1000000
+      "bosl-private": 1000000,
+      "dse": 1000000
     }
   }
 }
