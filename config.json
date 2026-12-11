@@ -154,14 +154,9 @@
       "models": [
         "deepseek-v4-flash",
         "deepseek-or",
-        "glm-5",
-        "kimi",
-        "qwen3",
         "qwen3-small",
-        "minimax-m2",
-        "gemma",
-        "deepseek-nimbus",
-        "qwen4-35b-a3b"
+        "qwen4-35b-a3b",
+        "qwen3.8"
       ],
       "auto": [
         "dse"
@@ -178,14 +173,9 @@
       "transcription_model": "parakeet",
       "models": [
         "deepseek-v4-flash",
-        "glm-5",
-        "kimi",
-        "qwen3",
         "qwen3-small",
-        "minimax-m2",
-        "gemma",
-        "deepseek-nimbus",
-        "qwen4-35b-a3b"
+        "qwen4-35b-a3b",
+        "qwen3.8"
       ],
       "auto": [
         "dse"

@@ -2006,7 +2006,7 @@ def test_request_and_response_rows_carry_key_name_never_key():
         class _FakeRequest:
             headers = {"origin": "https://tpl.nrp-nautilus.io", "x-real-ip": "198.51.100.4"}
 
-        req = p.ChatRequest(model="qwen3", messages=[{"role": "user", "content": "hi"}])
+        req = p.ChatRequest(model="qwen3-small", messages=[{"role": "user", "content": "hi"}])
         with patch.object(p, "get_provider_for_model",
                           return_value=("nrp", {"endpoint": "http://upstream", "api_key": "k"})), \
              patch.object(p.httpx, "AsyncClient", _FakeAsyncClient):
@@ -2678,7 +2678,7 @@ def test_models_list_advertises_levels_from_the_table():
     p = _with_levels(_reload(PROXY_KEY="testkey"), default="medium")
     p.MODEL_SETTINGS["qwen3"] = dict(p.MODEL_SETTINGS["qwen3"], reasoning_toggle=True,
                                      reasoning_level="low")       # "low" not in qwen3's table
-    lst = {m["id"]: m for m in p.tier_model_list("public")}
+    lst = {m["id"]: m for m in p.tier_model_list("benchmark-free")}
     ds = lst["deepseek-v4-flash"]["settings"]
     assert ds["reasoning_levels"] == ["none", "low", "medium", "high"]
     assert ds["reasoning_level"] == "medium"
@@ -2764,7 +2764,7 @@ def test_redis_store_key_format():
     assert ("incrby", "tok:client:ab:11", 5) in calls and ("expire", "tok:key:tpl:11", 90000) in calls
 
 
-def _drive(p, model="qwen3", auth="Bearer k-tpl", headers=None, usage=None):
+def _drive(p, model="qwen3-small", auth="Bearer k-tpl", headers=None, usage=None):
     import asyncio
     from unittest.mock import patch
 
@@ -2980,8 +2980,12 @@ def test_shipped_tiers_extend_without_changing_their_lists():
     assert p.route_for_tier("deepseek-nimbus", "private")[0] == "nimbus2"
     p.SERVED.clear()
     assert not p.model_in_tier("gemma", "private")
-    assert len(pub) == 10 and "gpt-oss" not in pub and "gemma-small" not in pub
-    assert "qwen4-35b-a3b" in pub and "qwen4-35b-a3b" in p.TIERS["wyoming"]["models"]
+    # public is pruned to the benchmark's fast, accurate NRP models plus what DSE
+    # hosts (2026-12-11); wyoming is the same list with no OpenRouter.
+    assert pub == ("deepseek-v4-flash", "deepseek-or", "qwen3-small", "qwen4-35b-a3b", "qwen3.8")
+    assert p.TIERS["wyoming"]["models"] == tuple(m for m in pub if m != "deepseek-or")
+    for gone in ("glm-5", "kimi", "qwen3", "minimax-m2", "gemma"):
+        assert not p.model_in_tier(gone, "public") and not p.model_in_tier(gone, "wyoming")
     # The bosl tiers take their parents' lists, defaults and limits until they
     # get models of their own; the public app never sees private's paid models.
     for bosl, parent in (("bosl-public", "public"), ("bosl-private", "private")):
@@ -3154,14 +3158,14 @@ def test_automatic_tier_follows_what_the_server_serves():
                  "minimax-m2", "gemma", "gemma-small", "cuda", "kubernetes"})
     assert p.model_in_tier("nemotron-3.5-lightning", "public")
     assert p.model_in_tier("nemotron-3.5-lightning", "benchmark-free")
-    assert not p.model_in_tier("qwen3.8", "public")                      # rotated out
+    assert not p.model_in_tier("mimo-v2.6-flash", "public")                      # rotated out
     assert not p.model_in_tier("cuda", "public")                      # NRP is manual
     ids = [m["id"] for m in p.tier_model_list("public")]
-    assert ids[0] == "deepseek-v4-flash" and ids[-1] == "nemotron-3.5-lightning"
-    assert "qwen3.8" not in ids and "cuda" not in ids
+    assert ids[0] == "deepseek-v4-flash" and {"nemotron-3.5-lightning", "deepseek-nimbus"} <= set(ids)
+    assert "mimo-v2.6-flash" not in ids and "cuda" not in ids
     # The server rotates: the tier follows with no config change.
-    _served(p, nimbus={"qwen3.8"}, nimbus2={"deepseek-nimbus"})
-    assert p.model_in_tier("qwen3.8", "public") and not p.model_in_tier("nemotron-3.5-lightning", "public")
+    _served(p, nimbus={"mimo-v2.6-flash"}, nimbus2={"deepseek-nimbus"})
+    assert p.model_in_tier("mimo-v2.6-flash", "public") and not p.model_in_tier("nemotron-3.5-lightning", "public")
     p.SERVED.clear()
 
 
@@ -3170,7 +3174,7 @@ def test_unknown_served_list_keeps_declared_behavior():
     p = importlib.reload(llm_proxy)
     p.SERVED.clear()
     assert p.model_available("qwen4-35b-a3b", "nimbus") and p.model_available("typo-model", "nrp")
-    assert "deepseek-nimbus" in [m["id"] for m in p.tier_model_list("public")]
+    assert "qwen4-35b-a3b" in [m["id"] for m in p.tier_model_list("public")]
 
 
 def test_manual_model_not_served_is_hidden_unless_a_fallback_answers():
@@ -3182,7 +3186,7 @@ def test_manual_model_not_served_is_hidden_unless_a_fallback_answers():
     with patch.dict(p.PROVIDERS, with_patch):
         ids = [m["id"] for m in p.tier_model_list("public")]
         assert "deepseek-v4-flash" in ids        # unserved, but its fallback is served
-        assert "kimi" not in ids                 # unserved, no fallback
+        assert "qwen3-small" not in ids          # unserved, no fallback
         _served(p, nrp={"glm-5"}, nimbus2=set())
         assert "deepseek-v4-flash" not in [m["id"] for m in p.tier_model_list("public")]
     p.SERVED.clear()
@@ -3195,7 +3199,7 @@ def test_unserved_model_is_a_logged_404():
     _served(p, nrp={"glm-5"})
     posts, run = _fallback_harness(p)
     with pytest.raises(p.HTTPException) as ei:      # listed manually, no fallback
-        run(p.ChatRequest(model="kimi", messages=[{"role": "user", "content": "hi"}]))
+        run(p.ChatRequest(model="qwen3-small", messages=[{"role": "user", "content": "hi"}]))
     assert ei.value.status_code == 404 and "serves: glm-5" in ei.value.detail
     assert posts == []
     resp = [e for e in p._log_buffer if e["type"] == "response"]
@@ -3344,8 +3348,8 @@ def test_models_list_carries_context_length_outside_settings():
         p = _reload(PROXY_KEY="testkey")
         p.SERVED.clear()
         pub = {m["id"]: m for m in asyncio.run(p.list_models(authorization="Bearer k-tpl"))["data"]}
-        assert pub["kimi"]["context_length"] == 131072
-        assert pub["kimi"]["settings"] == {"label": "kimi (NRP)", "reasoning_toggle": True}
+        assert pub["qwen3-small"]["context_length"] == 1000000
+        assert pub["qwen3-small"]["settings"] == {"label": "qwen3-small (NRP)", "reasoning_toggle": True}
         bf = {m["id"]: m for m in asyncio.run(p.list_models(authorization="Bearer k-bf"))["data"]}
         assert "context_length" not in bf["gpt-oss"]                 # not known
         assert all("context_length" not in m.get("settings", {}) for m in pub.values())
@@ -3506,20 +3510,22 @@ def test_models_list_derives_reasoning_toggle_from_thinking_models():
     p = _reload(PROXY_KEY="testkey")
     _served(p, nimbus={"qwen4-35b-a3b"}, nimbus3={"inkling-2-mini"},
             nimbus2={"deepseek-nimbus"})
-    lst = {m["id"]: m for m in p.tier_model_list("public")}
-    for mid in ("deepseek-v4-flash", "kimi", "qwen3", "deepseek-nimbus", "qwen4-35b-a3b"):
+    lst = {m["id"]: m for m in p.tier_model_list("benchmark-free")}
+    for mid in ("deepseek-v4-flash", "glm-5", "qwen3", "deepseek-nimbus", "qwen4-35b-a3b"):
         assert lst[mid]["settings"]["reasoning_toggle"] is True, mid
-    for mid in ("minimax-m2", "inkling-2-mini", "deepseek-or"):   # no thinking switch
+    for mid in ("minimax-m2", "inkling-2-mini"):                 # no thinking switch
         assert "reasoning_toggle" not in lst[mid].get("settings", {}), mid
+    pub = {m["id"]: m for m in p.tier_model_list("public")}
+    assert "reasoning_toggle" not in pub["deepseek-or"].get("settings", {})
     # none is written by hand: the models map is not the source
     assert not [m for m, s in p.MODEL_SETTINGS.items() if "reasoning_toggle" in s]
     # a hand-set false hides it
-    p.MODEL_SETTINGS["kimi"] = dict(p.MODEL_SETTINGS["kimi"], reasoning_toggle=False)
-    kimi = next(m for m in p.tier_model_list("public") if m["id"] == "kimi")
-    assert kimi["settings"]["reasoning_toggle"] is False
+    p.MODEL_SETTINGS["glm-5"] = dict(p.MODEL_SETTINGS["glm-5"], reasoning_toggle=False)
+    glm = next(m for m in p.tier_model_list("benchmark-free") if m["id"] == "glm-5")
+    assert glm["settings"]["reasoning_toggle"] is False
     # a model with levels gets the selector, not the toggle
     p = _with_levels(p)
-    q = next(m for m in p.tier_model_list("public") if m["id"] == "qwen3")["settings"]
+    q = next(m for m in p.tier_model_list("benchmark-free") if m["id"] == "qwen3")["settings"]
     assert q["reasoning_levels"] == ["none", "high"] and "reasoning_toggle" not in q
 
 
