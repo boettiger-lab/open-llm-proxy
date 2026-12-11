@@ -9,6 +9,8 @@ See [Releases](README.md#releases) for how a release is cut.
 ## [Unreleased]
 
 ### Added
+- **`amazon/ergo-1.0:nitro` in the private tier**, labelled "Ergo 1.0 Nitro (openrouter)",
+  on the main OpenRouter key. `bosl-private` gets it through `extends`; no public tier does.
 - **`amazon/ergo-1.0:nitro` in the `benchmark-paid` tier (#233)**, so glen-benchmark can
   screen Amazon Ergo. `:nitro` sorts OpenRouter's hosts by throughput. No app tier gets it.
 - **`bosl-public` and `bosl-private` tiers for the BOSL High Seas apps.** They extend

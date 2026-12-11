@@ -191,7 +191,8 @@
         "deepseek-v4-flash",
         "qwen3",
         "deepseek-nimbus",
-        "qwen4-35b-a3b"
+        "qwen4-35b-a3b",
+        "amazon/ergo-1.0:nitro"
       ]
     },
     "bosl-public": {
@@ -268,7 +269,8 @@
     "z-ai/glm-5.3-flash": { "label": "GLM 5.3 Flash (openrouter)", "context_length": 1048575 },
     "tencent/hy4-flash": { "label": "HY4 Flash (openrouter)", "context_length": 1048576 },
     "minimax/minimax-m3.1-flash": { "label": "MiniMax M3.1 Flash (openrouter)", "context_length": 1048576 },
-    "openai/gpt-6-luna": { "label": "GPT-6 Luna (openrouter)", "context_length": 1050000 }
+    "openai/gpt-6-luna": { "label": "GPT-6 Luna (openrouter)", "context_length": 1050000 },
+    "amazon/ergo-1.0:nitro": { "label": "Ergo 1.0 Nitro (openrouter)" }
   },
   "fallbacks": {
     "deepseek-v4-flash": [
