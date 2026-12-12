@@ -8,12 +8,6 @@ See [Releases](README.md#releases) for how a release is cut.
 
 ## [Unreleased]
 
-### Changed
-- **The `wyoming` tier is the `dse` tier, defaulting to `qwen4-nimbus`.** It extends `dse`,
-  so the wyoming app now offers only DSE-hosted models (`qwen3.8`, `qwen4-nimbus`,
-  `deepseek-nimbus` and whatever else a DSE host serves) and no NRP model, and opens on
-  DSE's Qwen4 35B-A3B. Its key, `wyoming/wyoming`, and its budgets are unchanged.
-
 ### Added
 - **A `bosl-private` key on the schmidtdse proxy.** `schmidtdse/make-secrets.sh` now issues
   every entry of `open-llm-proxy-namespace-keys` as `<tier>/schmidtdse`, not just `public`
