@@ -8,6 +8,12 @@ See [Releases](README.md#releases) for how a release is cut.
 
 ## [Unreleased]
 
+### Changed
+- **wyoming uses the `dse` tier, and `qwen4-nimbus` is that tier's default.** The
+  `wyoming` tier and its budget entries are gone; wyoming's key moves from
+  `wyoming/wyoming` to `dse/wyoming` in the keys file (same key value). The `dse` tier
+  now defaults to `qwen4-nimbus` instead of `qwen3.8`.
+
 ### Added
 - **A `bosl-private` key on the schmidtdse proxy.** `schmidtdse/make-secrets.sh` now issues
   every entry of `open-llm-proxy-namespace-keys` as `<tier>/schmidtdse`, not just `public`

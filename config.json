@@ -165,26 +165,6 @@
         "dse"
       ]
     },
-    "wyoming": {
-      "limits": {
-        "body_bytes": 8000000,
-        "input_chars": 1000000,
-        "messages": 200,
-        "tools": 64
-      },
-      "default_model": "deepseek-v4-flash",
-      "transcription_model": "parakeet",
-      "models": [
-        "deepseek-v4-flash",
-        "qwen3-small",
-        "qwen4-35b-a3b",
-        "qwen3.8",
-        "qwen4-nimbus"
-      ],
-      "auto": [
-        "dse"
-      ]
-    },
     "private": {
       "limits": { "body_bytes": 8000000, "input_chars": 3000000, "messages": 400, "tools": 64 },
       "default_model": "deepseek/deepseek-v4.1-flash-1017",
@@ -211,7 +191,7 @@
     },
     "dse": {
       "limits": { "body_bytes": 8000000, "input_chars": 1000000, "messages": 200, "tools": 64 },
-      "default_model": "qwen3.8",
+      "default_model": "qwen4-nimbus",
       "transcription_model": "parakeet",
       "models": [
         "qwen3.8",
@@ -313,7 +293,6 @@
     "count": "completion",
     "per_key": {
       "public": 4000000,
-      "wyoming": 4000000,
       "private": 4000000,
       "bosl-public": 4000000,
       "bosl-private": 4000000,
@@ -321,7 +300,6 @@
     },
     "per_client": {
       "public": 1000000,
-      "wyoming": 1000000,
       "private": 1000000,
       "bosl-public": 1000000,
       "bosl-private": 1000000,
@@ -329,7 +307,6 @@
     },
     "per_user": {
       "public": 1000000,
-      "wyoming": 1000000,
       "private": 1000000,
       "bosl-public": 1000000,
       "bosl-private": 1000000,

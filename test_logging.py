@@ -3008,12 +3008,11 @@ def test_shipped_tiers_extend_without_changing_their_lists():
     p.SERVED.clear()
     assert not p.model_in_tier("gemma", "private")
     # public is pruned to the benchmark's fast, accurate NRP models plus what DSE
-    # hosts (2026-12-11); wyoming is the same list with no OpenRouter.
+    # hosts (2026-12-11).
     assert pub == ("deepseek-v4-flash", "deepseek-or", "qwen3-small", "qwen4-35b-a3b", "qwen3.8",
                    "qwen4-nimbus")
-    assert p.TIERS["wyoming"]["models"] == tuple(m for m in pub if m != "deepseek-or")
     for gone in ("glm-5", "kimi", "qwen3", "minimax-m2", "gemma"):
-        assert not p.model_in_tier(gone, "public") and not p.model_in_tier(gone, "wyoming")
+        assert not p.model_in_tier(gone, "public")
     # The bosl tiers take their parents' lists and limits until they
     # get models of their own; the public app never sees private's paid models.
     for bosl, parent in (("bosl-public", "public"), ("bosl-private", "private")):
@@ -3508,32 +3507,6 @@ def test_handler_passes_content_length_to_request_row():
     assert rows[-1]["request_bytes"] == 321 and rows[-1]["input_chars"] == 2
 
 
-def test_wyoming_tier_never_offers_openrouter():
-    """wyoming must never offer an OpenRouter model (#219): its tier is public's
-    list minus deepseek-or, with public's DSE auto providers and default, and a
-    call for an OpenRouter id is refused."""
-    import asyncio
-    os.environ["PROXY_KEYS_EXTRA"] = "wyoming/wyoming:k-wy"
-    try:
-        p = _reload(PROXY_KEY="testkey")
-        wy, pub = p.TIERS["wyoming"], p.TIERS["public"]
-        assert wy["default_model"] == "deepseek-v4-flash"
-        assert wy["auto"] == pub["auto"]
-        assert set(wy["models"]) == set(pub["models"]) - {"deepseek-or"}
-        lst = asyncio.run(p.list_models(authorization="Bearer k-wy"))
-        assert lst["tier"] == "wyoming"
-        assert not [m for m in lst["data"] if m["provider"].startswith("openrouter")]
-        for mid in ("deepseek-or", "deepseek/deepseek-v4.1-flash-1017", "z-ai/glm-5.3-flash"):
-            assert not p.model_in_tier(mid, "wyoming"), mid
-        # no fallback chain reaches an OpenRouter route either
-        for mid in wy["models"]:
-            assert not [r for r in p.fallback_routes(mid, "wyoming") if r[0].startswith("openrouter")]
-        assert p.BUDGETS["per_key"]["wyoming"] == p.BUDGETS["per_key"]["public"]
-    finally:
-        del os.environ["PROXY_KEYS_EXTRA"]
-        _reload(PROXY_KEY="testkey")
-
-
 def test_models_list_derives_reasoning_toggle_from_thinking_models():
     """`reasoning_toggle` comes from the listed route's `thinking_models`, not a
     hand list: on for a model with a thinking switch (listed or discovered), absent
@@ -3580,7 +3553,7 @@ def test_dse_group_expands_to_hosts_that_share_its_settings():
                                       "qwen4-nimbus": "qwen4-35b-a3b"}
         assert c["thinking_models"]["qwen4-nimbus"] == "enable_thinking"
         assert c["endpoint"].startswith(f"https://{'vllm-' if host != 'gemma4-nimbus' else ''}{host}.")
-    for tier in ("public", "wyoming", "benchmark-free"):
+    for tier in ("public", "dse", "benchmark-free"):
         assert p.TIERS[tier]["auto"] == DSE_HOSTS
 
 
@@ -3666,7 +3639,7 @@ def test_dse_tier_offers_only_dse_models():
     p = _reload(PROXY_KEY="testkey")
     t = p.TIERS["dse"]
     assert t["models"] == ("qwen3.8", "qwen4-nimbus", "deepseek-nimbus")
-    assert t["default_model"] == "qwen3.8"
+    assert t["default_model"] == "qwen4-nimbus"
     assert set(t["auto"]) == {"nimbus", "nimbus2", "nimbus3", "gemma4-nimbus"}
     _served(p, nimbus={"qwen3.8", "qwen4-nimbus"}, nimbus2={"mimo-v2.6-flash"},
             nimbus3=set(), nrp={"qwen4-35b-a3b", "deepseek-v4-flash"})
