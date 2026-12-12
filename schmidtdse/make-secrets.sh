@@ -11,9 +11,11 @@
 #
 # Client keys: one per tier for the whole namespace, not one per app. Every
 # pod in a namespace can read every Secret in it, so per-app keys never kept
-# apps apart. glen-ops mints them in schmidtdse/open-llm-proxy-namespace-keys
-# (`public`, `private`). An app gets the private key only if it sits behind a
-# login. Each app's nginx sends `X-Glen-App`, which the proxy logs as `app`.
+# apps apart. They live in schmidtdse/open-llm-proxy-namespace-keys, one entry
+# per tier, named for the tier (`public`, `private`, `bosl-private`); each is
+# issued as `<tier>/schmidtdse`. An app gets a private-side key only if it sits
+# behind a login. Each app's nginx sends `X-Glen-App`, which the proxy logs as
+# `app`.
 set -euo pipefail
 
 SRC=biodiversity
@@ -59,13 +61,13 @@ for k in client-ip-salt redis-password; do
   echo "set open-llm-proxy-secrets/$k"
 done
 
-# 4. Client keys: the namespace's two tier keys, named public/schmidtdse and
-#    private/schmidtdse so key_name in the logs shows namespace and tier.
+# 4. Client keys: every tier key in the namespace Secret, named <tier>/schmidtdse
+#    so key_name in the logs shows namespace and tier.
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 kubectl -n "$DST" get secret open-llm-proxy-namespace-keys -o json \
   | python3 -c 'import json,sys,base64
 d=json.load(sys.stdin)["data"]
-for tier in ("public","private"):
+for tier in sorted(d):
     v=base64.b64decode(d[tier]).decode().strip()
     assert len(v)>=32 and ":" not in v and "\n" not in v, tier
     print(f"{tier}/schmidtdse:{v}")' > "$tmp/keys"

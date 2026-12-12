@@ -9,6 +9,10 @@ See [Releases](README.md#releases) for how a release is cut.
 ## [Unreleased]
 
 ### Added
+- **A `bosl-private` key on the schmidtdse proxy.** `schmidtdse/make-secrets.sh` now issues
+  every entry of `open-llm-proxy-namespace-keys` as `<tier>/schmidtdse`, not just `public`
+  and `private`. A `bosl-private` entry gives apps there the `bosl-private` tier, whose
+  default is Ergo 1.0 Nitro (#237). coasts and BOSL's signed-in app are its first users.
 - **NRP's `qwen4-35b-a3b` in `benchmark-free`.** The tier had it only through `auto`
   while the name meant DSE's copy; after #236 the benchmark key got a 403 for it.
 - **A `dse` tier for apps that want no outside provider.** It offers only DSE-hosted
