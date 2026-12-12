@@ -166,24 +166,9 @@
       ]
     },
     "wyoming": {
-      "limits": {
-        "body_bytes": 8000000,
-        "input_chars": 1000000,
-        "messages": 200,
-        "tools": 64
-      },
-      "default_model": "deepseek-v4-flash",
-      "transcription_model": "parakeet",
-      "models": [
-        "deepseek-v4-flash",
-        "qwen3-small",
-        "qwen4-35b-a3b",
-        "qwen3.8",
-        "qwen4-nimbus"
-      ],
-      "auto": [
-        "dse"
-      ]
+      "extends": "dse",
+      "default_model": "qwen4-nimbus",
+      "models": []
     },
     "private": {
       "limits": { "body_bytes": 8000000, "input_chars": 3000000, "messages": 400, "tools": 64 },
