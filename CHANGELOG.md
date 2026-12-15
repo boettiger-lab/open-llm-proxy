@@ -15,6 +15,11 @@ See [Releases](README.md#releases) for how a release is cut.
   now defaults to `qwen4-nimbus` instead of `qwen3.8`.
 
 ### Added
+- **Ergo 1.0 Nitro in the public tier, as `ergo-or`.** It is an alias for
+  `amazon/ergo-1.0:nitro` on the capped `openrouter-public` key, beside `deepseek-or`,
+  and shares that key's daily limit. When the key refuses, calls fall back to NRP's
+  `deepseek-v4-flash` and then the DSE models, as `deepseek-or`'s do. `bosl-public`
+  inherits it. Private keeps `amazon/ergo-1.0:nitro` on the main key.
 - **A `bosl-private` key on the schmidtdse proxy.** `schmidtdse/make-secrets.sh` now issues
   every entry of `open-llm-proxy-namespace-keys` as `<tier>/schmidtdse`, not just `public`
   and `private`. A `bosl-private` entry gives apps there the `bosl-private` tier, whose
