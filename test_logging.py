@@ -2090,7 +2090,7 @@ def test_tier_lists_exact_prefix_and_unknown():
 def test_shipped_tiers_close_what_the_november_prober_reached():
     """The 2026-11-07 prober reached openai/gpt-5.6-sol and claude-opus-4-8
     through a public app's relay. Neither tier may reach them now, and the
-    public tier's paid models, `deepseek-or` and `ergo-or`, are on their own capped
+    public tier's only paid model is `deepseek-or`, on its own capped
     OpenRouter key (openrouter-public), never the main one."""
     p = importlib.reload(llm_proxy)
     for tier in ("public", "private"):
@@ -2104,9 +2104,6 @@ def test_shipped_tiers_close_what_the_november_prober_reached():
     assert shipped["providers"]["openrouter-public"]["api_key_env"] == "OPENROUTER_PUBLIC_KEY"
     assert not p.model_in_tier("deepseek/deepseek-v4.1-flash-1017", "public")
     assert p.model_in_tier("deepseek/deepseek-v4.1-flash-1017", "private")
-    # Ergo reaches public only as `ergo-or`, on the capped key.
-    assert p.route_for_tier("ergo-or", "public")[0] == "openrouter-public"
-    assert not p.model_in_tier("amazon/ergo-1.0:nitro", "public")
 
 
 def test_key_tier_from_prefix_and_defaults():
@@ -3012,7 +3009,7 @@ def test_shipped_tiers_extend_without_changing_their_lists():
     assert not p.model_in_tier("gemma", "private")
     # public is pruned to the benchmark's fast, accurate NRP models plus what DSE
     # hosts (2026-12-11).
-    assert pub == ("deepseek-v4-flash", "deepseek-or", "ergo-or", "qwen3-small", "qwen4-35b-a3b", "qwen3.8",
+    assert pub == ("deepseek-v4-flash", "deepseek-or", "qwen3-small", "qwen4-35b-a3b", "qwen3.8",
                    "qwen4-nimbus")
     for gone in ("glm-5", "kimi", "qwen3", "minimax-m2", "gemma"):
         assert not p.model_in_tier(gone, "public")
