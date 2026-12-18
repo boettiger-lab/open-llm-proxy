@@ -8,6 +8,8 @@ See [Releases](README.md#releases) for how a release is cut.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-18
+
 ### Changed
 - **wyoming uses the `dse` tier, and `qwen4-nimbus` is that tier's default.** The
   `wyoming` tier and its budget entries are gone; wyoming's key moves from
@@ -1280,5 +1282,6 @@ that accumulated state as a baseline and starts tracking changes going forward.
 - Pods pull application code by cloning `main` at startup (init container); a
   rollout is `kubectl rollout restart`, no image build.
 
-[Unreleased]: https://github.com/boettiger-lab/open-llm-proxy/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/boettiger-lab/open-llm-proxy/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/boettiger-lab/open-llm-proxy/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/boettiger-lab/open-llm-proxy/releases/tag/v0.1.0
