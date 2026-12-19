@@ -250,7 +250,7 @@
     }
   },
   "models": {
-    "deepseek-v4-flash": { "label": "deepseek-v4-flash (NRP)", "context_length": 1048576 },
+    "deepseek-v4-flash": { "label": "deepseek-v4-flash (NRP)", "context_length": 1048576, "reasoning_level": "low" },
     "glm-5": { "label": "glm-5 (NRP)", "context_length": 1048576 },
     "kimi": { "label": "kimi (NRP)", "context_length": 131072 },
     "qwen3": { "label": "qwen3 (NRP)", "context_length": 1000000 },

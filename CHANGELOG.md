@@ -14,8 +14,11 @@ See [Releases](README.md#releases) for how a release is cut.
   xhigh, max or 1–100 and rejects `medium` with a 400. `none` turns thinking off (the
   toggle's off), and `low` and `high` pass through as `reasoning_effort`. On the benchmark,
   `low` used about half the completion tokens of the default at nearly the same pass rate.
-  No default level is set yet, so a request without one keeps the server's default as
-  before, until a benchmark of the three levels shows which one it matches. A picked level
+  Its default level is `low` (#249): on the judge-free suite (225 cells per arm), low cut
+  median time per question from 72 s to 40 s and median completion tokens from 2,971 to
+  1,398 against thinking on with no effort sent, at the same accuracy within noise
+  (98.2% vs 96.9%). The default applies only to requests that send no `reasoning_level`,
+  `reasoning_effort` or `enable_thinking`, on every tier; raw fields still win. A picked level
   skips fallbacks that cannot translate it, and none of this model's fallbacks have levels.
 
 ## [0.2.0] - 2026-12-18
