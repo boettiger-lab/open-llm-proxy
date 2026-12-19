@@ -2593,7 +2593,7 @@ def test_shipped_reasoning_levels():
                    "max": {"server_default": True}}
     assert "glm-5.3-flash" not in p.PROVIDERS["nimbus"]["thinking_models"]   # no on/off exists
     assert {m: s["reasoning_level"] for m, s in p.MODEL_SETTINGS.items() if "reasoning_level" in s} \
-        == {"inkling-2-mini": "medium", "glm-5.3-flash": "max"}
+        == {"inkling-2-mini": "medium", "glm-5.3-flash": "max", "deepseek-v4-flash": "low"}
     _served(p, nimbus3={"inkling-2-mini"}, nimbus={"glm-5.3-flash"})
     for tier in ("public", "benchmark-free"):
         lst = {m["id"]: m.get("settings", {}) for m in p.tier_model_list(tier)}
@@ -3665,9 +3665,9 @@ def test_dse_tier_offers_only_dse_models():
 def test_nrp_deepseek_levels():
     """NRP deepseek-v4-flash (V4.1-Flash-1214) takes reasoning_effort low, high,
     xhigh, max or 1-100, and 400s on medium. It lists none (thinking off, the
-    same as the toggle's off), low and high. No default is set until a
-    benchmark shows which level the server's default matches, so an unpicked
-    request is unchanged. The toggle's switch stays in thinking_models, so a
+    same as the toggle's off), low and high, with default low: on the benchmark
+    it took about half the time and tokens of the server's default at the same
+    accuracy. The toggle's switch stays in thinking_models, so a
     raw enable_thinking still works, but the listing shows levels, not a toggle."""
     p = _reload(PROXY_KEY="testkey")
     ds = p.PROVIDERS["nrp"]["reasoning_levels"]["deepseek-v4-flash"]
@@ -3675,13 +3675,13 @@ def test_nrp_deepseek_levels():
                   "high": {"reasoning_effort": "high"}}
     assert "medium" not in ds                       # NRP's DeepSeek rejects it with a 400
     assert p.PROVIDERS["nrp"]["thinking_models"]["deepseek-v4-flash"] == "thinking"
-    assert "reasoning_level" not in p.MODEL_SETTINGS["deepseek-v4-flash"]
+    assert p.MODEL_SETTINGS["deepseek-v4-flash"]["reasoning_level"] == "low"
     _served(p, nrp={"deepseek-v4-flash"})
     for tier in ("public", "private"):
         lst = {m["id"]: m.get("settings", {}) for m in p.tier_model_list(tier)}
         assert lst["deepseek-v4-flash"]["reasoning_levels"] == ["none", "low", "high"]
         assert "reasoning_toggle" not in lst["deepseek-v4-flash"]
-        assert "reasoning_level" not in lst["deepseek-v4-flash"]
+        assert lst["deepseek-v4-flash"]["reasoning_level"] == "low"
     # What each level sends upstream
     for level, effort, kwargs in (("none", None, {"thinking": False}),
                                   ("low", "low", None), ("high", "high", None)):
