@@ -16,7 +16,13 @@
         "gemma-small-e4b": "enable_thinking",
         "qwen4-35b-a3b": "enable_thinking"
       },
-      "reasoning_levels": {},
+      "reasoning_levels": {
+        "deepseek-v4-flash": {
+          "none": { "enable_thinking": false },
+          "low": { "reasoning_effort": "low" },
+          "high": { "reasoning_effort": "high" }
+        }
+      },
       "model_prefixes": []
     },
     "openrouter": {

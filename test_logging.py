@@ -2584,7 +2584,7 @@ def test_shipped_reasoning_levels():
     with_levels = {(n, m) for n, c in p.PROVIDERS.items() for m in c["reasoning_levels"]}
     # Set once for the dse group, so every DSE host carries them.
     assert with_levels == {(h, m) for h in ("nimbus", "nimbus2", "nimbus3", "gemma4-nimbus")
-                           for m in ("inkling-2-mini", "glm-5.3-flash")}
+                           for m in ("inkling-2-mini", "glm-5.3-flash")} | {("nrp", "deepseek-v4-flash")}
     ink = p.PROVIDERS["nimbus3"]["reasoning_levels"]["inkling-2-mini"]
     # "none" is the template's lowest effort (0), not off, so it is not listed
     assert ink == {lvl: {"reasoning_effort": lvl} for lvl in ("low", "medium", "high")}
@@ -3085,15 +3085,15 @@ def test_model_settings_in_models_list():
     """The top-level `models` map reaches GET /v1/models as `settings` on each
     entry; models without settings carry none; unknown keys pass through."""
     p = importlib.reload(llm_proxy)
-    p.TIERS = p.resolve_tiers({"tiers": {"public": {"models": ["deepseek-v4-flash", "qwen3"]}}})
+    p.TIERS = p.resolve_tiers({"tiers": {"public": {"models": ["glm-5", "qwen3"]}}})
     p.MODEL_SETTINGS = p.resolve_model_settings({"models": {
-        "deepseek-v4-flash": {"label": "DeepSeek", "max_tokens": 16384, "reasoning_toggle": True},
+        "glm-5": {"label": "GLM", "max_tokens": 16384, "reasoning_toggle": True},
         "qwen3": {"label": "Qwen3", "future_knob": 1},
         "kimi": "not an object"}})
     assert "kimi" not in p.MODEL_SETTINGS
     listed = {m["id"]: m for m in p.tier_model_list("public")}
-    assert listed["deepseek-v4-flash"]["settings"] == {
-        "label": "DeepSeek", "max_tokens": 16384, "reasoning_toggle": True}
+    assert listed["glm-5"]["settings"] == {
+        "label": "GLM", "max_tokens": 16384, "reasoning_toggle": True}
     assert listed["qwen3"]["settings"]["future_knob"] == 1
     p.MODEL_SETTINGS = {}
     # with no hand settings, only the toggle derived from thinking_models is left
@@ -3515,10 +3515,12 @@ def test_models_list_derives_reasoning_toggle_from_thinking_models():
     _served(p, nimbus={"qwen4-nimbus"}, nimbus3={"inkling-2-mini"},
             nimbus2={"deepseek-nimbus"})
     lst = {m["id"]: m for m in p.tier_model_list("benchmark-free")}
-    for mid in ("deepseek-v4-flash", "glm-5", "qwen3", "deepseek-nimbus", "qwen4-nimbus"):
+    for mid in ("glm-5", "qwen3", "deepseek-nimbus", "qwen4-nimbus"):
         assert lst[mid]["settings"]["reasoning_toggle"] is True, mid
     for mid in ("minimax-m2", "inkling-2-mini"):                 # no thinking switch
         assert "reasoning_toggle" not in lst[mid].get("settings", {}), mid
+    # a thinking switch, but levels: no toggle
+    assert "reasoning_toggle" not in lst["deepseek-v4-flash"]["settings"]
     pub = {m["id"]: m for m in p.tier_model_list("public")}
     assert "reasoning_toggle" not in pub["deepseek-or"].get("settings", {})
     # none is written by hand: the models map is not the source
@@ -3658,3 +3660,33 @@ def test_dse_tier_offers_only_dse_models():
     assert p.model_has_thinking_switch("nrp", "qwen4-35b-a3b")
     assert p.model_has_thinking_switch("nimbus", "qwen4-nimbus")
     p.SERVED.clear()
+
+
+def test_nrp_deepseek_levels():
+    """NRP deepseek-v4-flash (V4.1-Flash-1214) takes reasoning_effort low, high,
+    xhigh, max or 1-100, and 400s on medium. It lists none (thinking off, the
+    same as the toggle's off), low and high. No default is set until a
+    benchmark shows which level the server's default matches, so an unpicked
+    request is unchanged. The toggle's switch stays in thinking_models, so a
+    raw enable_thinking still works, but the listing shows levels, not a toggle."""
+    p = _reload(PROXY_KEY="testkey")
+    ds = p.PROVIDERS["nrp"]["reasoning_levels"]["deepseek-v4-flash"]
+    assert ds == {"none": {"enable_thinking": False}, "low": {"reasoning_effort": "low"},
+                  "high": {"reasoning_effort": "high"}}
+    assert "medium" not in ds                       # NRP's DeepSeek rejects it with a 400
+    assert p.PROVIDERS["nrp"]["thinking_models"]["deepseek-v4-flash"] == "thinking"
+    assert "reasoning_level" not in p.MODEL_SETTINGS["deepseek-v4-flash"]
+    _served(p, nrp={"deepseek-v4-flash"})
+    for tier in ("public", "private"):
+        lst = {m["id"]: m.get("settings", {}) for m in p.tier_model_list(tier)}
+        assert lst["deepseek-v4-flash"]["reasoning_levels"] == ["none", "low", "high"]
+        assert "reasoning_toggle" not in lst["deepseek-v4-flash"]
+        assert "reasoning_level" not in lst["deepseek-v4-flash"]
+    # What each level sends upstream
+    for level, effort, kwargs in (("none", None, {"thinking": False}),
+                                  ("low", "low", None), ("high", "high", None)):
+        req = p.ChatRequest(model="deepseek-v4-flash", messages=[{"role": "user", "content": "hi"}],
+                            reasoning_level=level)
+        _, _, payload = p.build_upstream_call(req, "nrp", p.PROVIDERS["nrp"], "deepseek-v4-flash", level)
+        assert payload.get("reasoning_effort") == effort, level
+        assert payload.get("chat_template_kwargs") == kwargs, level

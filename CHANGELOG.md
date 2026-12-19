@@ -8,6 +8,16 @@ See [Releases](README.md#releases) for how a release is cut.
 
 ## [Unreleased]
 
+### Added
+- **NRP `deepseek-v4-flash` gets none, low and high levels instead of a toggle (#214).**
+  NRP now serves DeepSeek-V4.1-Flash-1214, which takes `reasoning_effort` low, high,
+  xhigh, max or 1–100 and rejects `medium` with a 400. `none` turns thinking off (the
+  toggle's off), and `low` and `high` pass through as `reasoning_effort`. On the benchmark,
+  `low` used about half the completion tokens of the default at nearly the same pass rate.
+  No default level is set yet, so a request without one keeps the server's default as
+  before, until a benchmark of the three levels shows which one it matches. A picked level
+  skips fallbacks that cannot translate it, and none of this model's fallbacks have levels.
+
 ## [0.2.0] - 2026-12-18
 
 ### Changed
