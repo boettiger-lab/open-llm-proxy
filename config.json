@@ -20,7 +20,8 @@
         "deepseek-v4-flash": {
           "none": { "enable_thinking": false },
           "low": { "reasoning_effort": "low" },
-          "high": { "reasoning_effort": "high" }
+          "high": { "reasoning_effort": "high" },
+          "max": { "server_default": true }
         }
       },
       "model_prefixes": []
