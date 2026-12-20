@@ -8,6 +8,8 @@ See [Releases](README.md#releases) for how a release is cut.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-20
+
 ### Added
 - **A `max` level for NRP `deepseek-v4-flash` (#214).** It sends no effort field, so the
   server's own default applies. That default reasons more than `high`: on the four-level
@@ -1300,6 +1302,7 @@ that accumulated state as a baseline and starts tracking changes going forward.
 - Pods pull application code by cloning `main` at startup (init container); a
   rollout is `kubectl rollout restart`, no image build.
 
-[Unreleased]: https://github.com/boettiger-lab/open-llm-proxy/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/boettiger-lab/open-llm-proxy/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/boettiger-lab/open-llm-proxy/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/boettiger-lab/open-llm-proxy/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/boettiger-lab/open-llm-proxy/releases/tag/v0.1.0
