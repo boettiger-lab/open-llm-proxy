@@ -9,6 +9,11 @@ See [Releases](README.md#releases) for how a release is cut.
 ## [Unreleased]
 
 ### Added
+- **A `max` level for NRP `deepseek-v4-flash` (#214).** It sends no effort field, so the
+  server's own default applies. That default reasons more than `high`: on the four-level
+  benchmark it passed 99.1% against 96.4% for `high` and 97.3% for `low`, at a median of
+  48 s per question against 27 s for `low`. Until now no level could reach it. The default
+  stays `low`.
 - **NRP `deepseek-v4-flash` gets none, low and high levels instead of a toggle (#214).**
   NRP now serves DeepSeek-V4.1-Flash-1214, which takes `reasoning_effort` low, high,
   xhigh, max or 1–100 and rejects `medium` with a 400. `none` turns thinking off (the

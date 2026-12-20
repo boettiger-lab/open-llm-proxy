@@ -3665,26 +3665,28 @@ def test_dse_tier_offers_only_dse_models():
 def test_nrp_deepseek_levels():
     """NRP deepseek-v4-flash (V4.1-Flash-1214) takes reasoning_effort low, high,
     xhigh, max or 1-100, and 400s on medium. It lists none (thinking off, the
-    same as the toggle's off), low and high, with default low: on the benchmark
-    it took about half the time and tokens of the server's default at the same
-    accuracy. The toggle's switch stays in thinking_models, so a
+    same as the toggle's off), low, high, and max, which sends no effort so the
+    server's own default applies (it reasons more than high). The default is
+    low: on the benchmark it took about half the time of the server's default
+    for under 2 points of pass rate. The toggle's switch stays in thinking_models, so a
     raw enable_thinking still works, but the listing shows levels, not a toggle."""
     p = _reload(PROXY_KEY="testkey")
     ds = p.PROVIDERS["nrp"]["reasoning_levels"]["deepseek-v4-flash"]
     assert ds == {"none": {"enable_thinking": False}, "low": {"reasoning_effort": "low"},
-                  "high": {"reasoning_effort": "high"}}
+                  "high": {"reasoning_effort": "high"}, "max": {"server_default": True}}
     assert "medium" not in ds                       # NRP's DeepSeek rejects it with a 400
     assert p.PROVIDERS["nrp"]["thinking_models"]["deepseek-v4-flash"] == "thinking"
     assert p.MODEL_SETTINGS["deepseek-v4-flash"]["reasoning_level"] == "low"
     _served(p, nrp={"deepseek-v4-flash"})
     for tier in ("public", "private"):
         lst = {m["id"]: m.get("settings", {}) for m in p.tier_model_list(tier)}
-        assert lst["deepseek-v4-flash"]["reasoning_levels"] == ["none", "low", "high"]
+        assert lst["deepseek-v4-flash"]["reasoning_levels"] == ["none", "low", "high", "max"]
         assert "reasoning_toggle" not in lst["deepseek-v4-flash"]
         assert lst["deepseek-v4-flash"]["reasoning_level"] == "low"
     # What each level sends upstream
     for level, effort, kwargs in (("none", None, {"thinking": False}),
-                                  ("low", "low", None), ("high", "high", None)):
+                                  ("low", "low", None), ("high", "high", None),
+                                  ("max", None, None)):
         req = p.ChatRequest(model="deepseek-v4-flash", messages=[{"role": "user", "content": "hi"}],
                             reasoning_level=level)
         _, _, payload = p.build_upstream_call(req, "nrp", p.PROVIDERS["nrp"], "deepseek-v4-flash", level)
