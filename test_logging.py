@@ -1286,7 +1286,7 @@ def test_model_alias_sends_upstream_id_and_keeps_proxy_id_everywhere_else():
          patch.dict(p.PROVIDERS["nimbus2"], {"api_key": "k"}):
         result = asyncio.run(p.proxy_chat(req, _FakeRequest(), authorization="Bearer testkey"))
     assert "vllm-nimbus2" in captured["endpoint"]
-    assert captured["payload"]["model"] == "deepseek-v4-flash"
+    assert captured["payload"]["model"] == "deepseek-v41-flash-1214"
     assert captured["payload"]["chat_template_kwargs"] == {"thinking": False}
     assert result["model"] == "deepseek-nimbus"
     assert {e.get("model") for e in p._log_buffer} == {"deepseek-nimbus"}
@@ -1364,7 +1364,7 @@ def test_nrp_429_falls_back_to_deepseek_nimbus():
     result = run(_ds_request(p, enable_thinking=True))
     assert [("nimbus2" in e) for e, _ in posts] == [False, True]
     nimbus_payload = posts[1][1]
-    assert nimbus_payload["model"] == "deepseek-v4-flash"          # upstream alias
+    assert nimbus_payload["model"] == "deepseek-v41-flash-1214"     # upstream alias
     assert nimbus_payload["chat_template_kwargs"] == {"thinking": True}
     assert "cache_salt" not in nimbus_payload
     assert result["model"] == "deepseek-nimbus"
@@ -1547,7 +1547,7 @@ def test_model_alias_maps_upstream_listing_back_to_proxy_id():
 
     async def fake_fetch(cfg, client):
         if "nimbus2" in cfg["endpoint"]:
-            return ["deepseek-v4-flash"], None
+            return ["deepseek-v41-flash-1214"], None
         return [], None
 
     _served(p, nimbus2={"deepseek-nimbus"})
@@ -3307,10 +3307,10 @@ def test_refresh_served_aliases_keeps_last_answer_and_skips_keyless():
     from unittest.mock import patch
     p = importlib.reload(llm_proxy)
     p.SERVED.clear()
-    answers = {"vllm-nimbus2": (["deepseek-v4-flash"], None),
+    answers = {"vllm-nimbus2": (["deepseek-v41-flash-1214"], None),
                "vllm-nimbus.": (["nemotron-3.5-lightning"], None)}
 
-    async def fake_fetch(cfg, client, context=None):
+    async def fake_fetch(cfg, client, context=None, reasoning=None):
         for needle, ans in answers.items():
             if needle in cfg["endpoint"]:
                 return ans
@@ -3349,7 +3349,7 @@ def test_discovery_records_max_model_len_under_the_proxy_id():
         async def __aexit__(self, *a): return False
         async def get(self, url, headers=None, timeout=None):
             if "vllm-nimbus2" in url:
-                return _Resp([{"id": "deepseek-v4-flash", "max_model_len": 350000}])
+                return _Resp([{"id": "deepseek-v41-flash-1214", "max_model_len": 350000}])
             if "vllm-nimbus." in url:
                 return _Resp([{"id": "glm-5.3-flash", "max_model_len": 262144}])
             return _Resp([{"id": "x"}])        # a server that reports no window
@@ -3551,7 +3551,7 @@ def test_dse_group_expands_to_hosts_that_share_its_settings():
     for host in DSE_HOSTS:
         c = p.PROVIDERS[host]
         assert c["group"] == "dse" and set(c["models"]) == ids and c["prefixes"] == []
-        assert c["model_aliases"] == {"deepseek-nimbus": "deepseek-v4-flash",
+        assert c["model_aliases"] == {"deepseek-nimbus": "deepseek-v41-flash-1214",
                                       "qwen4-nimbus": "qwen4-35b-a3b"}
         assert c["thinking_models"]["qwen4-nimbus"] == "enable_thinking"
         assert c["endpoint"].startswith(f"https://{'vllm-' if host != 'gemma4-nimbus' else ''}{host}.")
@@ -3579,21 +3579,21 @@ def test_dse_model_routes_to_whichever_host_serves_it_with_its_settings():
 
 
 def test_dse_alias_follows_deepseek_to_another_host():
-    """Any DSE host serving upstream `deepseek-v4-flash` serves `deepseek-nimbus`,
+    """Any DSE host serving upstream `deepseek-v41-flash-1214` serves `deepseek-nimbus`,
     and calls there are renamed on the way out."""
     import asyncio
     from unittest.mock import patch
     p = _reload(PROXY_KEY="testkey", NIMBUS_API_KEY="k")
 
-    async def fake_fetch(cfg, client, contexts=None):
-        return (["deepseek-v4-flash"] if "vllm-nimbus3" in cfg["endpoint"] else ["qwen3.8"]), None
+    async def fake_fetch(cfg, client, contexts=None, reasoning=None):
+        return (["deepseek-v41-flash-1214"] if "vllm-nimbus3" in cfg["endpoint"] else ["qwen3.8"]), None
 
     p.SERVED.clear()
     with patch.object(p, "_fetch_provider_models", fake_fetch):
         asyncio.run(p.refresh_served())
     assert p.served_ids("nimbus3") == {"deepseek-nimbus"}
     name, cfg = p.get_provider_for_model("deepseek-nimbus")
-    assert name == "nimbus3" and cfg["model_aliases"]["deepseek-nimbus"] == "deepseek-v4-flash"
+    assert name == "nimbus3" and cfg["model_aliases"]["deepseek-nimbus"] == "deepseek-v41-flash-1214"
     assert p.get_provider_for_model("deepseek-v4-flash")[0] == "nrp"
     p.SERVED.clear()
 
@@ -3692,3 +3692,82 @@ def test_nrp_deepseek_levels():
         _, _, payload = p.build_upstream_call(req, "nrp", p.PROVIDERS["nrp"], "deepseek-v4-flash", level)
         assert payload.get("reasoning_effort") == effort, level
         assert payload.get("chat_template_kwargs") == kwargs, level
+
+
+# Trimmed from the DSE hosts' /v1/models on 2026-12-21.
+_DS_1214 = {"id": "deepseek-v41-flash-1214", "max_model_len": 1048576,
+            "capabilities": {"reasoning": True, "thinking_switch": True},
+            "reasoning": {"default_enabled": True, "default_effort": "high",
+                          "supported_efforts": ["max", "xhigh", "high", "medium", "low",
+                                                "minimal", "none"]}}
+_GLIMMER = {"id": "muse-glimmer-1.5", "context_length": 262144,
+            "reasoning": {"supported_efforts": ["xhigh", "high", "medium", "low", "none"],
+                          "default_effort": "high"}}
+
+
+def test_advertised_levels_from_a_models_entry():
+    """#252: a server's `reasoning.supported_efforts` becomes a levels table."""
+    p = importlib.reload(llm_proxy)
+    assert p.advertised_levels(_DS_1214) == {
+        lvl: {"reasoning_effort": lvl} for lvl in ("none", "low", "medium", "high", "max")}
+    glimmer = p.advertised_levels(_GLIMMER)
+    assert glimmer["max"] == {"reasoning_effort": "xhigh"}           # top above high
+    assert list(glimmer) == ["low", "medium", "high", "max"]         # no off switch, no none
+    assert p.advertised_levels({"id": "qwen4-35b-a3b"}) == {}
+    assert p.advertised_levels({"id": "x", "reasoning": {"supported_efforts": ["high"]}}) == \
+        {"high": {"reasoning_effort": "high"}}
+    assert p.advertised_levels({"id": "x", "reasoning": "yes"}) == {}
+
+
+def test_discovered_levels_route_list_and_translate():
+    """#252: discovery keeps advertised levels under the proxy id; they are listed
+    and translated like configured ones, and a configured entry wins."""
+    import asyncio
+    from unittest.mock import patch
+    p = _reload(PROXY_KEY="testkey")
+    p.SERVED.clear()
+    glm = {"id": "glm-5.3-flash",
+           "reasoning": {"supported_efforts": ["none", "low", "medium", "high"]}}
+
+    class _Resp:
+        def __init__(self, data): self._data = data
+        def raise_for_status(self): pass
+        def json(self): return {"data": self._data}
+
+    class _Client:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def get(self, url, headers=None, timeout=None):
+            if "vllm-nimbus2" in url:
+                return _Resp([_DS_1214])
+            if "vllm-nimbus3" in url:
+                return _Resp([_GLIMMER])
+            if "vllm-nimbus." in url:
+                return _Resp([glm])
+            return _Resp([{"id": "gemma4"}])
+
+    keyed = {n: dict(p.PROVIDERS[n], api_key="k") for n in DSE_HOSTS}
+    with patch.object(p.httpx, "AsyncClient", _Client), patch.dict(p.PROVIDERS, keyed):
+        asyncio.run(p.refresh_served())
+        assert p.model_levels("nimbus2", "deepseek-nimbus") == \
+            ["none", "low", "medium", "high", "max"]                  # under the alias
+        assert p.model_levels("nimbus3", "muse-glimmer-1.5") == ["low", "medium", "high", "max"]
+        assert p.model_levels("nimbus", "glm-5.3-flash") == ["low", "high", "max"]  # config wins
+        assert p.model_levels("gemma4-nimbus", "gemma4") == []
+        assert p.served_context("nimbus3", "muse-glimmer-1.5") == 262144
+
+        lst = {m["id"]: m for m in p.tier_model_list("public")}
+        g = lst["muse-glimmer-1.5"]
+        assert g["settings"]["reasoning_levels"] == ["low", "medium", "high", "max"]
+        assert "reasoning_toggle" not in g["settings"]
+        assert g["context_length"] == 262144
+
+        req = p.ChatRequest(model="muse-glimmer-1.5", reasoning_level="max",
+                            messages=[{"role": "user", "content": "hi"}])
+        _, _, payload = p.build_upstream_call(req, "nimbus3", p.PROVIDERS["nimbus3"],
+                                              "muse-glimmer-1.5", level="max")
+        assert payload["reasoning_effort"] == "xhigh"
+        _, _, payload = p.build_upstream_call(req, "nimbus", p.PROVIDERS["nimbus"],
+                                              "glm-5.3-flash", level="max")
+        assert "reasoning_effort" not in payload                      # server_default

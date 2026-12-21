@@ -102,7 +102,7 @@
         "gemma4"
       ],
       "model_aliases": {
-        "deepseek-nimbus": "deepseek-v4-flash",
+        "deepseek-nimbus": "deepseek-v41-flash-1214",
         "qwen4-nimbus": "qwen4-35b-a3b"
       },
       "thinking_models": {
