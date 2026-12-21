@@ -2593,7 +2593,8 @@ def test_shipped_reasoning_levels():
                    "max": {"server_default": True}}
     assert "glm-5.3-flash" not in p.PROVIDERS["nimbus"]["thinking_models"]   # no on/off exists
     assert {m: s["reasoning_level"] for m, s in p.MODEL_SETTINGS.items() if "reasoning_level" in s} \
-        == {"inkling-2-mini": "medium", "glm-5.3-flash": "max", "deepseek-v4-flash": "low"}
+        == {"inkling-2-mini": "medium", "glm-5.3-flash": "max", "deepseek-v4-flash": "low",
+           "deepseek-nimbus": "low"}
     _served(p, nimbus3={"inkling-2-mini"}, nimbus={"glm-5.3-flash"})
     for tier in ("public", "benchmark-free"):
         lst = {m["id"]: m.get("settings", {}) for m in p.tier_model_list(tier)}
@@ -3771,3 +3772,19 @@ def test_discovered_levels_route_list_and_translate():
         _, _, payload = p.build_upstream_call(req, "nimbus", p.PROVIDERS["nimbus"],
                                               "glm-5.3-flash", level="max")
         assert "reasoning_effort" not in payload                      # server_default
+
+
+def test_deepseek_nimbus_defaults_to_low_from_advertised_levels():
+    """#252: deepseek-nimbus has no levels table; its levels come from discovery
+    and its default `low` is listed and applied once they do."""
+    p = _reload(PROXY_KEY="testkey")
+    p.SERVED.clear()
+    p.SERVED["nimbus2"] = {"ids": frozenset({"deepseek-nimbus"}), "fetched_iso": "t", "error": None,
+                           "reasoning": {"deepseek-nimbus": p.advertised_levels(_DS_1214)}}
+    s = {m["id"]: m.get("settings", {}) for m in p.tier_model_list("private")}["deepseek-nimbus"]
+    assert s["reasoning_level"] == "low"
+    req = p.ChatRequest(model="deepseek-nimbus", messages=[{"role": "user", "content": "hi"}])
+    assert p.resolve_reasoning_level(req) == ("low", "default")
+    _, _, payload = p.build_upstream_call(req, "nimbus2", p.PROVIDERS["nimbus2"],
+                                          "deepseek-nimbus", level="low")
+    assert payload["reasoning_effort"] == "low"
