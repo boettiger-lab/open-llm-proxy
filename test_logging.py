@@ -2594,7 +2594,7 @@ def test_shipped_reasoning_levels():
     assert "glm-5.3-flash" not in p.PROVIDERS["nimbus"]["thinking_models"]   # no on/off exists
     assert {m: s["reasoning_level"] for m, s in p.MODEL_SETTINGS.items() if "reasoning_level" in s} \
         == {"inkling-2-mini": "medium", "glm-5.3-flash": "max", "deepseek-v4-flash": "low",
-           "deepseek-nimbus": "low"}
+           "deepseek-nimbus": "low", "muse-glimmer-1.5": "high"}
     _served(p, nimbus3={"inkling-2-mini"}, nimbus={"glm-5.3-flash"})
     for tier in ("public", "benchmark-free"):
         lst = {m["id"]: m.get("settings", {}) for m in p.tier_model_list(tier)}
@@ -3788,3 +3788,20 @@ def test_deepseek_nimbus_defaults_to_low_from_advertised_levels():
     _, _, payload = p.build_upstream_call(req, "nimbus2", p.PROVIDERS["nimbus2"],
                                           "deepseek-nimbus", level="low")
     assert payload["reasoning_effort"] == "low"
+
+
+def test_muse_glimmer_label_and_default_high():
+    """muse-glimmer-1.5's levels come from discovery; its default is high, the
+    server's own default_effort, so a request with no level reasons as before."""
+    p = _reload(PROXY_KEY="testkey")
+    p.SERVED.clear()
+    p.SERVED["nimbus3"] = {"ids": frozenset({"muse-glimmer-1.5"}), "fetched_iso": "t", "error": None,
+                           "reasoning": {"muse-glimmer-1.5": p.advertised_levels(_GLIMMER)}}
+    s = {m["id"]: m.get("settings", {}) for m in p.tier_model_list("public")}["muse-glimmer-1.5"]
+    assert s["label"] == "muse-glimmer-1.5 (DSE)"
+    assert s["reasoning_levels"] == ["low", "medium", "high", "max"]
+    assert s["reasoning_level"] == "high"
+    req = p.ChatRequest(model="muse-glimmer-1.5", messages=[{"role": "user", "content": "hi"}])
+    _, _, payload = p.build_upstream_call(req, "nimbus3", p.PROVIDERS["nimbus3"],
+                                          "muse-glimmer-1.5", level="high")
+    assert payload["reasoning_effort"] == "high"

@@ -9,6 +9,12 @@ See [Releases](README.md#releases) for how a release is cut.
 ## [Unreleased]
 
 ### Added
+- **A label and default level for `muse-glimmer-1.5`.** It is labelled `muse-glimmer-1.5 (DSE)`
+  and defaults to `high`, its server's own default effort. That is the setting glen-benchmark's
+  judge-free run `mgh1220` (2026-12-20) used, since it sent no reasoning field. Its levels, from
+  discovery (#252), are low, medium, high and max (`xhigh`).
+
+### Added
 - **Reasoning levels from discovery (#252).** A self-hosted model with no `reasoning_levels`
   entry now gets its levels from what its server advertises in `/v1/models`
   (`reasoning.supported_efforts`). `max` maps to the server's `max`, else `xhigh`. `none` is
