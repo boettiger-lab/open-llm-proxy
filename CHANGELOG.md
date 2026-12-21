@@ -15,7 +15,8 @@ See [Releases](README.md#releases) for how a release is cut.
   offered only when the server also reports `capabilities.thinking_switch`. A configured entry
   still wins for that model. So `deepseek-nimbus` (DeepSeek-V4.1-Flash-1214) lists none, low,
   medium, high and max, and `muse-glimmer-1.5` lists low, medium, high and max: it still
-  reasons with `none` or `enable_thinking: false`. Neither has a default level yet.
+  reasons with `none` or `enable_thinking: false`. `deepseek-nimbus` defaults to `low`, as NRP's
+  copy of the same checkpoint does. `muse-glimmer-1.5` has no default level yet.
   Discovery also reads `context_length` when a server gives no `max_model_len`.
 
 ### Changed
