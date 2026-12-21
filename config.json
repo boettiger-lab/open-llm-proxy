@@ -102,7 +102,7 @@
         "gemma4"
       ],
       "model_aliases": {
-        "deepseek-nimbus": "deepseek-v4-flash",
+        "deepseek-nimbus": "deepseek-v41-flash-1214",
         "qwen4-nimbus": "qwen4-35b-a3b"
       },
       "thinking_models": {
@@ -263,7 +263,7 @@
     "qwen4-35b-a3b": { "label": "qwen4-35b-a3b (NRP)" },
     "qwen4-nimbus": { "label": "qwen4-35b-a3b (DSE)" },
     "qwen3.8": { "label": "qwen3.8 (DSE)" },
-    "deepseek-nimbus": { "label": "deepseek-nimbus (DSE)" },
+    "deepseek-nimbus": { "label": "deepseek-nimbus (DSE)", "reasoning_level": "low" },
     "nemotron-3.5-lightning": { "label": "nemotron-3.5-lightning (DSE)" },
     "mimo-v2.6-flash": { "label": "mimo-v2.6-flash (DSE)" },
     "glm-5.3-flash": { "label": "glm-5.3-flash (DSE)", "reasoning_level": "max" },

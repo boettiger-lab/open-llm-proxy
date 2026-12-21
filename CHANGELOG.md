@@ -8,6 +8,21 @@ See [Releases](README.md#releases) for how a release is cut.
 
 ## [Unreleased]
 
+### Added
+- **Reasoning levels from discovery (#252).** A self-hosted model with no `reasoning_levels`
+  entry now gets its levels from what its server advertises in `/v1/models`
+  (`reasoning.supported_efforts`). `max` maps to the server's `max`, else `xhigh`. `none` is
+  offered only when the server also reports `capabilities.thinking_switch`. A configured entry
+  still wins for that model. So `deepseek-nimbus` (DeepSeek-V4.1-Flash-1214) lists none, low,
+  medium, high and max, and `muse-glimmer-1.5` lists low, medium, high and max: it still
+  reasons with `none` or `enable_thinking: false`. `deepseek-nimbus` defaults to `low`, as NRP's
+  copy of the same checkpoint does. `muse-glimmer-1.5` has no default level yet.
+  Discovery also reads `context_length` when a server gives no `max_model_len`.
+
+### Changed
+- **`deepseek-nimbus` points at `deepseek-v41-flash-1214`.** nimbus2 replaced the older
+  `deepseek-v4-flash` checkpoint with the 1214 one, so the old alias matched nothing.
+
 ## [0.3.0] - 2026-12-20
 
 ### Added

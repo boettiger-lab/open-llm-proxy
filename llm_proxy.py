@@ -1037,9 +1037,19 @@ def model_in_tier(model: str, tier) -> bool:
     return False
 
 
+def level_table(provider_name: str, model: str) -> dict:
+    """`model`'s levels on `provider_name`, {level: translation}. The provider's
+    `reasoning_levels` entry wins, whole; with none, the levels its server
+    advertised to discovery (#252); else {}."""
+    configured = (PROVIDERS.get(provider_name) or {}).get("reasoning_levels") or {}
+    if model in configured:
+        return configured[model] or {}
+    return ((SERVED.get(provider_name) or {}).get("reasoning") or {}).get(model) or {}
+
+
 def model_levels(provider_name: str, model: str) -> list:
     """The shared levels `provider_name` can translate for `model`, in order."""
-    table = ((PROVIDERS.get(provider_name) or {}).get("reasoning_levels") or {}).get(model) or {}
+    table = level_table(provider_name, model)
     return [lvl for lvl in REASONING_LEVELS if lvl in table]
 
 
@@ -1992,7 +2002,7 @@ def build_upstream_call(request, provider_name: str, provider_config: dict, mode
     max_tokens = effective_max_tokens(request.max_tokens, provider_config)
     if max_tokens is not None:
         payload["max_tokens"] = max_tokens
-    translation = ((provider_config.get("reasoning_levels") or {}).get(model) or {}).get(level) or {}
+    translation = level_table(provider_name, model).get(level) or {}
     reasoning_effort = request.reasoning_effort if request.reasoning_effort is not None \
         else translation.get("reasoning_effort")
     enable_thinking = request.enable_thinking if request.enable_thinking is not None \
@@ -2416,10 +2426,42 @@ def _models_headers(provider_config: dict) -> dict:
     return {"Authorization": f"Bearer {key}"} if key else {}
 
 
-async def _fetch_provider_models(cfg: dict, client, context: dict = None) -> tuple:
+def advertised_levels(entry: dict) -> dict:
+    """The levels table a /models entry advertises (#252), {} if none.
+
+    The DSE servers list each model's `reasoning.supported_efforts` (e.g.
+    ["max", "xhigh", "high", "medium", "low", "minimal", "none"]). Each shared
+    level the server names passes through as that `reasoning_effort`; `max`,
+    for a top setting above `high`, is the server's `max`, else its `xhigh`.
+    Words the levels don't use (`minimal`, an `xhigh` below `max`) are left out.
+    `none` is kept only when the entry also says thinking can be switched off
+    (`capabilities.thinking_switch`): muse-glimmer-1.5 lists `none` but still
+    reasons with it, and a selector showing it would read as off. The server's
+    own `default_effort` is not made the default level: that stays a choice in
+    the `models` map."""
+    reasoning = entry.get("reasoning")
+    efforts = reasoning.get("supported_efforts") if isinstance(reasoning, dict) else None
+    if not isinstance(efforts, list):
+        return {}
+    efforts = {e for e in efforts if isinstance(e, str)}
+    capabilities = entry.get("capabilities")
+    if not (isinstance(capabilities, dict) and capabilities.get("thinking_switch") is True):
+        efforts.discard("none")
+    table = {lvl: {"reasoning_effort": lvl}
+             for lvl in ("none", "low", "medium", "high") if lvl in efforts}
+    top = next((e for e in ("max", "xhigh") if e in efforts), None)
+    if top:
+        table["max"] = {"reasoning_effort": top}
+    return table
+
+
+async def _fetch_provider_models(cfg: dict, client, context: dict = None,
+                                 reasoning: dict = None) -> tuple:
     """Return (ids, error). Never raises — an unreachable provider must degrade,
     not break the endpoint. If `context` is given, it is filled with each id's
-    `max_model_len` where the server reports one (vLLM does, #209)."""
+    context window where the server reports one: vLLM's `max_model_len` (#209),
+    else `context_length`. If `reasoning` is given, it is filled with each id's
+    advertised levels table (#252), for ids that advertise any."""
     try:
         r = await client.get(_models_url(cfg), headers=_models_headers(cfg),
                              timeout=_MODELS_TIMEOUT)
@@ -2427,10 +2469,18 @@ async def _fetch_provider_models(cfg: dict, client, context: dict = None) -> tup
         payload = r.json()
         ids = [m.get("id") for m in payload.get("data", [])
                if isinstance(m, dict) and m.get("id")]
-        if context is not None:
-            for m in payload.get("data", []):
-                if isinstance(m, dict) and isinstance(m.get("max_model_len"), int):
-                    context[m["id"]] = m["max_model_len"]
+        for m in payload.get("data", []):
+            if not (isinstance(m, dict) and m.get("id")):
+                continue
+            if context is not None:
+                window = next((m[k] for k in ("max_model_len", "context_length")
+                               if isinstance(m.get(k), int)), None)
+                if window:
+                    context[m["id"]] = window
+            if reasoning is not None:
+                table = advertised_levels(m)
+                if table:
+                    reasoning[m["id"]] = table
         return ids, None
     except Exception as e:
         return None, f"{type(e).__name__}: {e}"[:200]
@@ -2444,10 +2494,12 @@ async def refresh_served() -> None:
     if not names:
         return
     contexts = {n: {} for n in names}
+    reasonings = {n: {} for n in names}
     try:
         async with httpx.AsyncClient() as client:
             results = await asyncio.gather(
-                *(_fetch_provider_models(PROVIDERS[n], client, contexts[n]) for n in names))
+                *(_fetch_provider_models(PROVIDERS[n], client, contexts[n], reasonings[n])
+                  for n in names))
     except Exception as e:
         print(f"⚠️  Model discovery failed: {type(e).__name__}: {e}", flush=True)
         return
@@ -2463,10 +2515,17 @@ async def refresh_served() -> None:
             continue
         reverse = {up: mine for mine, up in PROVIDERS[name].get("model_aliases", {}).items()}
         ids = frozenset(reverse.get(mid, mid) for mid in ids)
+        reasoning = {reverse.get(mid, mid): t for mid, t in reasonings[name].items()}
         if previous is None or previous["ids"] != ids:
             print(f"🔎 {name} serves: {', '.join(sorted(ids)) or 'nothing'}", flush=True)
+        if previous is None or previous.get("reasoning") != reasoning:
+            for mid, table in sorted(reasoning.items()):
+                note = " (config overrides)" if mid in PROVIDERS[name].get("reasoning_levels", {}) else ""
+                print(f"🧠 {name} {mid} advertises levels: {', '.join(l for l in REASONING_LEVELS if l in table)}{note}",
+                      flush=True)
         SERVED[name] = {"ids": ids, "fetched_iso": now, "error": None,
-                        "context": {reverse.get(mid, mid): n for mid, n in contexts[name].items()}}
+                        "context": {reverse.get(mid, mid): n for mid, n in contexts[name].items()},
+                        "reasoning": reasoning}
     owners = {}
     for name in PROVIDERS:
         for mid in served_ids(name) or ():
