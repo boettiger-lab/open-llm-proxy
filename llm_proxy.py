@@ -1773,10 +1773,12 @@ def log_response(provider: str, model: str, response_data: dict, latency_ms: int
         if "choices" in response_data and len(response_data["choices"]) > 0:
             message = response_data["choices"][0].get("message", {})
             content = _scrub_text(message.get("content") or "")
-            # Reasoning trace field name is provider-dependent: NRP ellm (qwen3 etc.)
-            # emits `reasoning_content`; the nimbus vLLM endpoint emits `reasoning`.
-            # Prefer `reasoning_content`, fall back to `reasoning`, so the trace is
-            # captured (and `has_reasoning_content` is accurate) for both (#66).
+            # Reasoning trace field name is provider-dependent and has changed
+            # over time (#66). As of 2026-12, NRP ellm (vLLM) emits `reasoning`
+            # and the DSE hosts emit `reasoning_content`. Take whichever is
+            # present, so the trace is captured (and `has_reasoning_content`
+            # is accurate) for both. The response itself is passed through
+            # unchanged; clients must read both names (glen-harness#61).
             raw_reasoning = message.get("reasoning_content") or message.get("reasoning")
             reasoning = _scrub_text(raw_reasoning or "")
             log_entry["has_content"] = bool(message.get("content"))
