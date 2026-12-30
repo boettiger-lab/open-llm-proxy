@@ -373,8 +373,15 @@ spec:
                       # consolidated/** stays on one schema and globs without union_by_name.
                       if not is_stale(path):
                           return False
+                      # Stream to local disk, then upload. Sorting a month in memory ran out
+                      # at 4 GB on 2026-11 (#152). The source is already in ts order, so keep
+                      # that order. Each thread unpacks a whole row group (about 800 MB for
+                      # 2026-11), so use one: it then fits in 2 GB.
+                      local = '/tmp/reflatten.parquet'
+                      con.execute("SET preserve_insertion_order=true")
+                      con.execute("SET threads=1")
                       con.execute(f"""
-                          CREATE OR REPLACE TEMP TABLE _wide AS
+                          COPY (
                           SELECT ts, type, request_id,
                                  json_extract_string(entry,'$.session_id')    AS session_id,
                                  origin,
@@ -399,9 +406,12 @@ spec:
                                  {TRAFFIC_CLASS}                              AS traffic_class,
                                  entry
                           FROM read_parquet('{path}')
-                          ORDER BY ts
+                          ) TO '{local}' (FORMAT PARQUET, COMPRESSION zstd, ROW_GROUP_SIZE 10000)
                       """)
-                      con.execute(f"COPY _wide TO '{path}' (FORMAT PARQUET, COMPRESSION zstd)")
+                      con.execute("SET preserve_insertion_order=false")
+                      con.execute("SET threads=2")
+                      s3.upload_file(local, BUCKET, path.removeprefix(f's3://{BUCKET}/'))
+                      os.remove(local)
                       return True
 
                   if daily_keys:

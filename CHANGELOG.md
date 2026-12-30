@@ -12,7 +12,8 @@ See [Releases](README.md#releases) for how a release is cut.
 - **A `traffic_class` column in the consolidated logs, session view and session rollup (#152).**
   It is `live`, `test` or `benchmark`, worked out from the key's tier, the origin and
   `X-Client`. `key_name`, `tier` and `upstream_provider` are now flat columns too. Both
-  consolidation jobs rebuild older files, so the columns cover the logs back to April 2026.
+  consolidation jobs rebuild older files, so the columns cover the logs back to April 2026. The
+  rebuild streams through local disk, since holding November in memory ran out at 4 GB.
 - **Tests for the consolidation jobs.** `test_consolidate.py` runs the code embedded in both
   CronJob manifests against a bucket on disk.
 
