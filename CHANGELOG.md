@@ -8,6 +8,19 @@ See [Releases](README.md#releases) for how a release is cut.
 
 ## [Unreleased]
 
+### Added
+- **A `traffic_class` column in the consolidated logs, session view and session rollup (#152).**
+  It is `live`, `test` or `benchmark`, worked out from the key's tier, the origin and
+  `X-Client`. `key_name`, `tier` and `upstream_provider` are now flat columns too. Both
+  consolidation jobs rebuild older files, so the columns cover the logs back to April 2026.
+- **Tests for the consolidation jobs.** `test_consolidate.py` runs the code embedded in both
+  CronJob manifests against a bucket on disk.
+
+### Changed
+- **The session rollup's `app` uses the logged app name when there is one (#152)**, and the
+  hostname otherwise. An app whose hostname differs from its name (`wetlands-v2` at
+  `wetlands.nrp-nautilus.io`) now has its own name from 2026-11 on.
+
 ## [0.3.1] - 2026-12-30
 
 ### Added

@@ -17,8 +17,10 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install runtime deps (llm_proxy imports these at module load)
-        run: pip install -r requirements.txt pytest
+        run: pip install -r requirements.txt pytest duckdb
       - name: Run logging/scrubbing tests
         run: python test_logging.py
+      - name: Run the consolidation jobs on a bucket on disk
+        run: python test_consolidate.py
       - name: Syntax-check the historical scrub job
         run: python -m py_compile scrub.py scrub-historical-logs.py
