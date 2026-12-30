@@ -138,6 +138,32 @@ spec:
                       )
                   """)
 
+                  # Who sent a call (#152), worked out from fields the log already has:
+                  #   benchmark  a benchmark-tier key, or an origin with a path. Browsers send a
+                  #              bare origin; every scripted run since April 2026 added a path.
+                  #   test       X-Client glen-test/* or a probe, a localhost origin, or no
+                  #              origin at all (a browser always sends one on a POST).
+                  #   live       everything else. A team member using a deployed app without a
+                  #              glen-test client counts as live: nothing in the log tells
+                  #              them from a visitor.
+                  # Keep this identical in the daily and monthly jobs (test_consolidate.py).
+                  TRAFFIC_CLASS = """CASE
+                      WHEN json_extract_string(entry,'$.tier') LIKE 'benchmark%'
+                        OR regexp_matches(origin, '^https?://[^/]+/.') THEN 'benchmark'
+                      WHEN json_extract_string(entry,'$.client') LIKE 'glen-test/%'
+                        OR regexp_matches(json_extract_string(entry,'$.client'), '(^|-)(probe|verify)(/|$)')
+                        OR regexp_matches(origin, '^https?://(localhost|127[.]0[.]0[.]1)(:|/|$)')
+                        OR origin IS NULL THEN 'test'
+                      ELSE 'live' END"""
+
+                  # Newest column in all three tiers. A file without it predates the current
+                  # schema and is rebuilt. Move this to the new name when adding a column.
+                  SCHEMA_SENTINEL = 'traffic_class'
+
+                  def is_stale(path):
+                      return SCHEMA_SENTINEL not in {r[0] for r in con.execute(
+                          f"DESCRIBE SELECT * FROM read_parquet('{path}')").fetchall()}
+
                   # Materialize the per-turn session view (one row per request_id,
                   # request joined to its response) from a consolidated Parquet glob.
                   # Reads only the raw `entry` JSON via cast-safe json_extract_string /
@@ -165,7 +191,12 @@ spec:
                                       json_extract(entry,'$.tokens')               AS tokens,
                                       json_extract_string(entry,'$.content')       AS assistant_content,
                                       json_extract_string(entry,'$.reasoning_content') AS reasoning_content,
-                                      json_extract_string(entry,'$.error')         AS error
+                                      json_extract_string(entry,'$.error')         AS error,
+                                      json_extract_string(entry,'$.key_name')      AS key_name,
+                                      json_extract_string(entry,'$.tier')          AS tier,
+                                      json_extract_string(entry,'$.app')           AS glen_app,
+                                      json_extract_string(entry,'$.upstream_provider') AS upstream_provider,
+                                      {TRAFFIC_CLASS}                              AS traffic_class
                                   FROM read_parquet('{src}')
                               ),
                               keyed AS (
@@ -176,12 +207,13 @@ spec:
                               req AS (
                                   SELECT session_key, session_id, request_id, ts, origin, client, provider, model,
                                          user_question, user_message_this_turn, message_count, enable_thinking, tool_results,
+                                         key_name, tier, glen_app, traffic_class,
                                          ROW_NUMBER() OVER (PARTITION BY session_key ORDER BY ts, request_id) AS turn_idx
                                   FROM keyed
                               ),
                               resp AS (
                                   SELECT request_id, ts AS response_ts, latency_ms, has_tool_calls, has_content,
-                                         tool_calls, tokens, assistant_content, reasoning_content, error
+                                         tool_calls, tokens, assistant_content, reasoning_content, error, upstream_provider
                                   FROM base WHERE type='response'
                               )
                               SELECT req.session_key, req.session_id, req.turn_idx,
@@ -189,7 +221,8 @@ spec:
                                      req.origin, req.client, req.provider, req.model,
                                      req.user_question, req.user_message_this_turn, req.message_count, req.enable_thinking, req.tool_results,
                                      resp.assistant_content, resp.reasoning_content, resp.tool_calls,
-                                     resp.has_tool_calls, resp.has_content, resp.latency_ms, resp.tokens, resp.error
+                                     resp.has_tool_calls, resp.has_content, resp.latency_ms, resp.tokens, resp.error,
+                                     req.key_name, req.tier, req.glen_app, resp.upstream_provider, req.traffic_class
                               FROM req LEFT JOIN resp USING (request_id)
                               ORDER BY req.session_key, req.turn_idx
                           ) TO '{dest}' (FORMAT PARQUET, COMPRESSION zstd)
@@ -224,7 +257,8 @@ spec:
                                    'response_ts', 'origin', 'client', 'provider', 'model',
                                    'user_question', 'user_message_this_turn',
                                    'assistant_content', 'tool_calls', 'latency_ms',
-                                   'tokens', 'error')
+                                   'tokens', 'error', 'key_name', 'tier', 'glen_app',
+                                   'upstream_provider', 'traffic_class')
 
                   def build_session_rollup(src, dest):
                       have = {r[0] for r in con.execute(
@@ -237,7 +271,9 @@ spec:
                           COPY (
                               WITH t AS (
                                   SELECT *,
-                                      regexp_extract(origin, '^https?://([^./:]+)', 1)              AS app,
+                                      -- The app's own name when its nginx sends X-Glen-App
+                                      -- (2026-11 on), else the first label of the hostname.
+                                      COALESCE(glen_app, regexp_extract(origin, '^https?://([^./:]+)', 1)) AS app,
                                       NULLIF(regexp_extract(origin, '^https?://[^/]+(/.*)$', 1),'') AS run_tag,
                                       TRY_CAST(json_extract_string(tokens,'$.prompt_tokens')     AS BIGINT) AS pt,
                                       TRY_CAST(json_extract_string(tokens,'$.completion_tokens') AS BIGINT) AS ct,
@@ -273,6 +309,13 @@ spec:
                                   any_value(model)    FILTER (WHERE asc_rn = 1)                AS model,
                                   any_value(provider) FILTER (WHERE asc_rn = 1)                AS provider,
                                   count(DISTINCT model)                                        AS models_used,
+                                  any_value(key_name) FILTER (WHERE asc_rn = 1)                AS key_name,
+                                  any_value(tier)     FILTER (WHERE asc_rn = 1)                AS tier,
+                                  any_value(traffic_class) FILTER (WHERE asc_rn = 1)           AS traffic_class,
+                                  -- OpenRouter can move a session between hosts, so give the
+                                  -- first host and the number of hosts.
+                                  arg_min(upstream_provider, turn_idx)                         AS upstream_provider,
+                                  count(DISTINCT upstream_provider)                            AS upstream_providers_used,
                                   any_value(COALESCE(user_message_this_turn, user_question))
                                                       FILTER (WHERE asc_rn = 1)                AS question,
                                   count(*)                                                     AS turns,
@@ -326,11 +369,9 @@ spec:
                   # Lossless and idempotent (no-op once it already has the wide schema).
                   # Mirrors the daily job; here it upgrades monthly files.
                   def reflatten(path):
-                      cols = [r[0] for r in con.execute(f"DESCRIBE SELECT * FROM read_parquet('{path}')").fetchall()]
-                      # Sentinel = the newest flat column (see daily job): guarding on the
-                      # latest-added column re-flattens wide-but-stale files when a new
-                      # column lands, keeping consolidated/** on one schema.
-                      if 'user_message_this_turn' in cols:
+                      # Rebuilds wide files that lack the newest column too, so
+                      # consolidated/** stays on one schema and globs without union_by_name.
+                      if not is_stale(path):
                           return False
                       con.execute(f"""
                           CREATE OR REPLACE TEMP TABLE _wide AS
@@ -352,6 +393,10 @@ spec:
                                  json_extract(entry, '$.tool_results_this_turn')  AS tool_results,
                                  json_extract(entry, '$.tokens')                  AS tokens,
                                  json_extract_string(entry,'$.error')         AS error,
+                                 json_extract_string(entry,'$.key_name')      AS key_name,
+                                 json_extract_string(entry,'$.tier')          AS tier,
+                                 json_extract_string(entry,'$.upstream_provider') AS upstream_provider,
+                                 {TRAFFIC_CLASS}                              AS traffic_class,
                                  entry
                           FROM read_parquet('{path}')
                           ORDER BY ts
@@ -420,7 +465,10 @@ spec:
 
                   # Backfill: any monthly consolidated file lacking a monthly session
                   # view (e.g. months rolled up before the session view existed).
-                  backfill = sorted(_months('consolidated/monthly/') - _months('sessions/monthly/'))
+                  # Missing views, and views written before the newest column existed.
+                  have_sessions = {m for m in _months('sessions/monthly/')
+                                   if not is_stale(f's3://{BUCKET}/sessions/monthly/{m}.parquet')}
+                  backfill = sorted(_months('consolidated/monthly/') - have_sessions)
                   print(f"Monthly session views to backfill ({len(backfill)}): {backfill}")
                   for m in backfill:
                       build_session_view(f's3://{BUCKET}/consolidated/monthly/{m}.parquet',
@@ -428,7 +476,9 @@ spec:
 
                   # Backfill monthly rollups for any month that has a turn view but no
                   # rollup — including the months just backfilled above.
-                  backfill_rollup = sorted(_months('sessions/monthly/') - _months('session-rollup/monthly/'))
+                  have_rollups = {m for m in _months('session-rollup/monthly/')
+                                  if not is_stale(f's3://{BUCKET}/session-rollup/monthly/{m}.parquet')}
+                  backfill_rollup = sorted(_months('sessions/monthly/') - have_rollups)
                   print(f"Monthly session rollups to backfill ({len(backfill_rollup)}): {backfill_rollup}")
                   for m in backfill_rollup:
                       build_session_rollup(f's3://{BUCKET}/sessions/monthly/{m}.parquet',

@@ -88,6 +88,9 @@ for fidelity, so old `entry::JSON->>'…'` / `json_extract_string` queries still
 | `tool_results` | `JSON` | Request only — `tool_results_this_turn` (prior turn's tool outputs) |
 | `tokens` | `JSON` | Response only — usage object |
 | `error` | `VARCHAR` | Response only — set on failures |
+| `key_name`, `tier` | `VARCHAR` | The client key's name and tier. `null` before 2026-11. |
+| `upstream_provider` | `VARCHAR` | Response only, OpenRouter only — the host that served the call |
+| `traffic_class` | `VARCHAR` | `live`, `test` or `benchmark`; see [Traffic class](#traffic-class) |
 | `entry` | `VARCHAR` | The full original JSON record — parse with `json_extract_string`/`json_extract` |
 
 Columns not applicable to a row's `type` are `null` (e.g. `latency_ms` on a request).
@@ -125,6 +128,23 @@ request/response interleaving:
 | `tool_calls` | `JSON` | Tools the model called *out* this turn |
 | `has_tool_calls`, `has_content` | `BOOLEAN` | |
 | `latency_ms`, `tokens`, `error` | `BIGINT`/`JSON`/`VARCHAR` | |
+| `key_name`, `tier`, `upstream_provider`, `traffic_class` | `VARCHAR` | As in `consolidated/**` |
+| `glen_app` | `VARCHAR` | The logged `app` field (`X-Glen-App`). `null` before 2026-11. |
+
+### Traffic class
+
+Benchmarks are most of the traffic, so filter on `traffic_class` before counting use (#152).
+The consolidation jobs work it out from fields the log already has:
+
+| Class | Rule |
+|---|---|
+| `benchmark` | A `benchmark-*` tier key, or an origin with a path (`https://ca-30x30…/agent_runner_x`). Browsers send a bare origin, and scripted runs have added a path since April 2026. |
+| `test` | `X-Client` of `glen-test/…` or a probe, a localhost origin, or no origin at all. |
+| `live` | Everything else. |
+
+`live` includes team members clicking around a deployed app: nothing in the log tells them from a
+visitor. To mark a test session, send `X-Client: glen-test/<what>`. Today's raw JSONL has no
+`traffic_class`; the column appears when the day is consolidated.
 
 > Note: `consolidated/**`, `sessions/**` and `session-rollup/**` are disjoint
 > top-level prefixes — a `read_parquet('…/consolidated/**/*.parquet')` never picks up
@@ -142,7 +162,9 @@ no new capture; everything here is already in the logs.
 | `session_key` | `VARCHAR` | Same key as the turn view |
 | `session_id` | `VARCHAR` | Raw id (`null` when the heuristic key was used) |
 | `session_key_synthetic` | `BOOLEAN` | **Read this before averaging anything.** `true` when the key is the `anon:<hash>` fallback, which groups *every* repeat of the same question from the same origin into one pseudo-session. Harmless per-turn; at session grain it inflates `turns` and stretches `wall_clock_s` across weeks. Filter with `WHERE NOT session_key_synthetic` for any per-session statistic. Near-universal before June 2026, ~0.7% of August 2026 sessions. |
-| `origin`, `app`, `run_tag`, `client`, `model`, `provider` | `VARCHAR` | Taken from the **first** turn — for an experiment, "what the run was launched with". `app` is the origin host's first label (`tpl-ca`); `run_tag` is the origin path (`/agent_runner_bench2`), which is how matrix runs are tagged apart from real traffic. |
+| `origin`, `app`, `run_tag`, `client`, `model`, `provider` | `VARCHAR` | Taken from the **first** turn — for an experiment, "what the run was launched with". `app` is the logged app name (`X-Glen-App`, from 2026-11), else the origin host's first label (`tpl-ca`); `run_tag` is the origin path (`/agent_runner_bench2`), which is how matrix runs are tagged apart from real traffic. |
+| `key_name`, `tier`, `traffic_class` | `VARCHAR` | From the first turn. See [Traffic class](#traffic-class). |
+| `upstream_provider`, `upstream_providers_used` | `VARCHAR`, `BIGINT` | First OpenRouter host that served the session, and how many distinct hosts did. |
 | `models_used` | `BIGINT` | Distinct models across the session. `> 1` means a fallback ladder switched mid-session (~3% of sessions), so the single `model` column above does not tell the whole story. |
 | `question` | `VARCHAR` | The first turn's prompt |
 | `turns` | `BIGINT` | LLM calls in the session |
@@ -508,7 +530,7 @@ Each LLM call produces two JSON entries on stdout: a `REQUEST` line when the cal
 | `tool_calls` | Array of `{name, arguments}` — full tool call arguments including SQL query strings. Credential args (`s3_key`/`s3_secret`/…) are redacted. |
 | `tokens` | Token usage object from the provider (`prompt_tokens`, `completion_tokens`, `total_tokens`) |
 | `error` | Error detail string (only present on failed requests) |
-| `upstream_provider` | OpenRouter only: the host that actually served the call (e.g. `DeepInfra`, `Novita`), from the response body's `provider`. OpenRouter routes one model id across many providers with different prices, quantizations and speeds, so this is what lets cost/latency be broken down by provider. Absent for NRP/nimbus and on errors (a failed OpenRouter call names its providers inside `error`). Not a flat column — query via `json_extract_string(entry,'$.upstream_provider')`. |
+| `upstream_provider` | OpenRouter only: the host that actually served the call (e.g. `DeepInfra`, `Novita`), from the response body's `provider`. OpenRouter routes one model id across many providers with different prices, quantizations and speeds, so this is what lets cost/latency be broken down by provider. Absent for NRP/nimbus and on errors (a failed OpenRouter call names its providers inside `error`). A flat column in the consolidated Parquet. |
 | `fallback_from` | Present only when the first backend refused the call and the proxy retried it on a model named in config `fallbacks` (e.g. NRP `deepseek-v4-flash` → `deepseek-nimbus`). Holds the first refused attempt: `provider`, `model`, `status` (null for a connection failure), `error`, `latency_ms`. The row's own `provider`/`model` name the backend that answered, so the request row (logged before the call) can name a different provider than its response row. Query via `json_extract(entry,'$.fallback_from')`. |
 | `fallback_attempts` | Present only when more than one backend in a `fallbacks` chain refused the call. Lists every refused attempt in order, each with the same fields as `fallback_from`; the first entry equals `fallback_from`. Query via `json_extract(entry,'$.fallback_attempts')`. |
 | `upstream_headers` | Allow-listed upstream response headers, captured only when the upstream returned an HTTP error response (#44). Tells a real rate-limit (`retry-after`/`x-ratelimit-*`) apart from a dead-backend gateway failure (naked `500`, `content-length: 0`, no `server`/`x-request-id`). Not a flat column — query via `json_extract(entry,'$.upstream_headers')`. |

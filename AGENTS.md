@@ -72,11 +72,13 @@ SELECT * FROM read_ndjson_auto('/tmp/open-llm-proxy-logs/YYYY-MM-DD/*.jsonl',
 "
 ```
 
-**Parquet schema** (same for daily and monthly tiers): the hot fields are flattened to typed columns — `ts, type, request_id, session_id, origin, client, provider, model, message_count, tools_count, enable_thinking, user_question, user_message_this_turn, latency_ms, has_tool_calls, has_content, tool_calls, tool_results, tokens, error` — plus `entry VARCHAR`, the full original log record as JSON text (kept for fidelity). Prefer the flat columns; for fields not promoted, use `json_extract_string(entry,'$.field')` / `json_extract(entry,'$.field')` (the `entry::JSON->>` form intermittently throws a cast error in aggregates). Legacy files predating the flatten carry only `ts/type/request_id/origin/entry`.
+**Parquet schema** (same for daily and monthly tiers): the hot fields are flattened to typed columns — `ts, type, request_id, session_id, origin, client, provider, model, message_count, tools_count, enable_thinking, user_question, user_message_this_turn, latency_ms, has_tool_calls, has_content, tool_calls, tool_results, tokens, error, key_name, tier, upstream_provider, traffic_class` — plus `entry VARCHAR`, the full original log record as JSON text (kept for fidelity). Prefer the flat columns; for fields not promoted, use `json_extract_string(entry,'$.field')` / `json_extract(entry,'$.field')` (the `entry::JSON->>` form intermittently throws a cast error in aggregates). Legacy files predating the flatten carry only `ts/type/request_id/origin/entry`.
 
 **Session view** (`s3://logs-open-llm-proxy/sessions/**/*.parquet`): one row per *turn*, request already joined to its response, ordered by `turn_idx` within `session_key`. This is the query-ready artifact — "show me every turn of session X in order, with tool calls and results" is one flat `SELECT`, no manual interleaving. Disjoint from the `consolidated/**` glob. See [LOGGING.md](LOGGING.md#reconstructing-a-conversation).
 
 **Session rollup** (`s3://logs-open-llm-proxy/session-rollup/**/*.parquet`): one row per *session* — `turns`, `tool_calls_total`, token sums, `cost_usd`, `wall_clock_s`, `status` (`ok`/`timeout`/`error`/`budget_capped`/`incomplete`), `final_answer`, plus `app`/`run_tag` parsed from the origin. Reach for this for anything cross-app or cross-model ("calls per question", "cost per model", "completion rate") — it is a single `GROUP BY` instead of a bespoke report script. Disjoint from both globs above.
+
+> ⚠️ For questions about real use, filter `WHERE traffic_class = 'live'`: benchmarks are most of the traffic. See [LOGGING.md](LOGGING.md#traffic-class).
 
 > ⚠️ Always filter `WHERE NOT session_key_synthetic` before averaging. Sessions with no `session_id` fall back to an `anon:<hash>` key that merges every repeat of the same question, which inflates `turns` and can stretch `wall_clock_s` over weeks. Near-universal before June 2026; ~0.7% of August 2026 sessions.
 
