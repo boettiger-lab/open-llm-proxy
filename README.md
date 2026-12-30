@@ -190,7 +190,8 @@ When the backend for a model refuses a call, the proxy retries it on substitutes
 
 - **What moves on:** a status in the refusing provider's `fallback_statuses` (default 429, 500, 502, 503 and 504), or no connection at all. Any other 4xx is the request's own fault and is returned. A read timeout is returned too, because the caller has already waited.
 - **The list is the whole chain.** A substitute's own `fallbacks` entry is not followed.
-- **Skipped substitutes:** one outside the caller's tier, one that routes nowhere, one no host is serving right now, or one whose provider has no API key. So the shipped chain sends a refused NRP `deepseek-v4-flash` call to whichever DSE model is hosted, in order of preference: `qwen3.8`, then `qwen4-nimbus`, then `deepseek-nimbus` (which private and benchmark-free still list).
+- **Off for the benchmark (#247).** A tier with `"fallbacks": false` never uses the chain: its calls get the backend's own error, and a model that isn't being served gets a 404. Both benchmark tiers set it, so every answer in a run comes from the model under test and a refusal counts against that model. It is inherited through `extends`.
+- **Skipped substitutes:** one outside the caller's tier, one that routes nowhere, one no host is serving right now, or one whose provider has no API key. So the shipped chain sends a refused NRP `deepseek-v4-flash` call to whichever DSE model is hosted, in order of preference: `qwen3.8`, then `qwen4-nimbus`, then `deepseek-nimbus` (which private still lists).
 - **Spending caps.** An OpenRouter key with a credit limit refuses calls once the limit is spent, with a 402 or 403. Give that key its own provider and add those statuses to its `fallback_statuses`, and callers move on to NRP or DSE instead of seeing the error. The shipped config does this for the public tier's DeepSeek:
 
   ```json

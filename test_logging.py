@@ -1442,6 +1442,55 @@ def test_fallback_must_be_in_the_callers_tier():
     assert ei.value.status_code == 429 and len(posts) == 1
 
 
+def _benchmark_tier(p, tier="benchmark-free"):
+    """Make the test key a benchmark one."""
+    from unittest.mock import patch
+    return patch.object(p, "PRIMARY_KEY_TIER", tier)
+
+
+def test_benchmark_tiers_get_the_refusal_not_a_substitute():
+    """#247: a benchmark call never falls back, whether the server refuses, is
+    unreachable or isn't serving the model. The same failure on an app tier does."""
+    import pytest
+    p = _reload(PROXY_KEY="testkey")
+    assert [t for t, s in p.TIERS.items() if s.get("fallbacks") is False] == ["benchmark-free", "benchmark-paid"]
+    for kw, status in (({"primary_status": 429}, 429), ({"primary_status": 503}, 502),
+                       ({"primary_exc": p.httpx.ConnectError("down")}, 502)):
+        p._log_buffer.clear()
+        posts, run = _fallback_harness(p, **kw)
+        # deepseek-nimbus is in this tier and served, so only the setting stops it
+        assert p.model_in_tier("deepseek-nimbus", "benchmark-free")
+        with _benchmark_tier(p), pytest.raises(p.HTTPException) as ei:
+            run(_ds_request(p))
+        assert ei.value.status_code == status and len(posts) == 1, kw
+        resp = [e for e in p._log_buffer if e["type"] == "response"]
+        assert len(resp) == 1 and resp[0]["tier"] == "benchmark-free"
+        assert resp[0]["provider"] == "nrp" and resp[0]["model"] == "deepseek-v4-flash"
+        assert resp[0]["error"] and "fallback_from" not in resp[0]
+        posts, run = _fallback_harness(p, **kw)
+        assert run(_ds_request(p))["model"] == "deepseek-nimbus" and len(posts) == 2
+    # Not served right now: a 404, and left out of the tier's model list.
+    _served(p, nrp={"glm-5"}, nimbus2={"deepseek-nimbus"})
+    posts, run = _fallback_harness(p)
+    with _benchmark_tier(p), pytest.raises(p.HTTPException) as ei:
+        run(_ds_request(p))
+    assert ei.value.status_code == 404 and posts == []
+    assert "deepseek-v4-flash" not in [m["id"] for m in p.tier_model_list("benchmark-free")]
+    p.SERVED.clear()
+
+
+def test_tier_fallbacks_setting_is_inherited_and_must_be_a_boolean():
+    import pytest
+    p = importlib.reload(llm_proxy)
+    t = p.resolve_tiers({"tiers": {"a": {"models": ["m"], "fallbacks": False},
+                                   "b": {"extends": "a"},
+                                   "c": {"extends": "a", "fallbacks": True},
+                                   "d": {"models": ["m"]}}})
+    assert [t[k]["fallbacks"] for k in "abcd"] == [False, False, True, True]
+    with pytest.raises(ValueError, match="fallbacks must be true or false"):
+        p.resolve_tiers({"tiers": {"a": {"models": ["m"], "fallbacks": "no"}}})
+
+
 def test_fallbacks_accept_one_model_or_a_list():
     p = _reload(PROXY_KEY="testkey")
     assert p.resolve_fallbacks({"fallbacks": {
