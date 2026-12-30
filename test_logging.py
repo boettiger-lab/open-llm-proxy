@@ -3345,6 +3345,23 @@ def test_capped_public_key_serves_the_latest_flash_and_falls_back_on_a_spent_cap
     assert resp[0]["provider"] == "nrp" and resp[0]["fallback_from"]["status"] == 402
 
 
+def test_every_openrouter_call_requires_zero_data_retention():
+    """Each OpenRouter route sends `zdr: true`, and a client's own block can add
+    to it but not turn it off. Other backends get no `provider` field."""
+    p = importlib.reload(llm_proxy)
+    msgs = [{"role": "user", "content": "hi"}]
+    routes = [n for n, c in p.PROVIDERS.items() if "openrouter.ai" in c["endpoint"]]
+    assert set(routes) == {"openrouter", "openrouter-public", "openrouter-benchmark"}
+    for name in routes:
+        for block in (None, {"zdr": False, "sort": "price"}):
+            req = p.ChatRequest(model="m", messages=msgs, provider=block)
+            sent = p.build_upstream_call(req, name, p.PROVIDERS[name], "m", None)[2]["provider"]
+            assert sent["zdr"] is True, name
+            assert sent.get("sort") == ("price" if block and name == "openrouter" else None)
+    req = p.ChatRequest(model="qwen3", messages=msgs, provider={"zdr": True})
+    assert "provider" not in p.build_upstream_call(req, "nrp", p.PROVIDERS["nrp"], "qwen3", None)[2]
+
+
 def test_app_tiers_follow_the_latest_flash_and_the_benchmark_stays_pinned():
     """Apps follow OpenRouter's floating DeepSeek Flash id, so a new checkpoint
     needs no edit; paid scores stay tied to a dated one (#263)."""

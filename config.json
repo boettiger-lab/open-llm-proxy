@@ -51,6 +51,7 @@
         "HTTP-Referer": "https://open-llm-proxy.nrp-nautilus.io",
         "X-Title": "Open LLM Proxy"
       },
+      "routing": { "zdr": true },
       "model_prefixes": [
         "anthropic/",
         "mistralai/",
@@ -90,6 +91,7 @@
         "HTTP-Referer": "https://open-llm-proxy.nrp-nautilus.io",
         "X-Title": "Open LLM Proxy"
       },
+      "routing": { "zdr": true },
       "models": [
         "deepseek-or"
       ],
@@ -124,6 +126,7 @@
         "HTTP-Referer": "https://open-llm-proxy.nrp-nautilus.io",
         "X-Title": "Open LLM Proxy"
       },
+      "routing": { "zdr": true },
       "models": [],
       "model_prefixes": [],
       "default_max_tokens": 32768,

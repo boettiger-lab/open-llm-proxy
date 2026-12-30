@@ -20,6 +20,8 @@ See [Releases](README.md#releases) for how a release is cut.
   CronJob manifests against a bucket on disk.
 
 ### Changed
+- **Every OpenRouter call requires zero data retention.** The proxy sends `provider: {"zdr": true}` on all
+  three OpenRouter routes, set by a provider's new `routing` field, and a client cannot turn it off.
 - **App-facing DeepSeek entries follow the latest Flash (#263).** The private default, its `:nitro`
   variant and public's `deepseek-or` use OpenRouter's `~deepseek/deepseek-flash-latest` in place of the
   1214 checkpoint, so a new release needs no edit here. `benchmark-paid` keeps 1214. A client that

@@ -642,6 +642,10 @@ def build_provider_entry(provider_config: dict) -> dict:
         # so third-party/legacy configs (and cirrus's ConfigMap) are unaffected.
         "prefixes": provider_config.get("model_prefixes", provider_config.get("models", [])),
         "extra_headers": provider_config.get("extra_headers", {}),
+        # OpenRouter `provider` fields sent on every call to this provider, over
+        # whatever the client asked for, e.g. {"zdr": true}: only hosts that keep
+        # no prompts.
+        "routing": provider_config.get("routing") or {},
         "thinking_models": provider_config.get("thinking_models", {}),
         # Shared reasoning levels -> what this provider's copy of a model takes
         # (#214): {model: {level: {"reasoning_effort": str, "enable_thinking": bool}}}.
@@ -2045,6 +2049,9 @@ def build_upstream_call(request, provider_name: str, provider_config: dict, mode
             payload["provider"] = request.provider
         if request.usage is not None:
             payload["usage"] = request.usage
+    # The provider's own routing rules win, so a client cannot loosen them.
+    if provider_config.get("routing"):
+        payload["provider"] = {**(payload.get("provider") or {}), **provider_config["routing"]}
 
     # Cache salt: isolate this deployment's cached responses from other NRP tenants
     if CACHE_SALT and provider_name == "nrp":
