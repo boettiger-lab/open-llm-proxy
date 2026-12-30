@@ -2633,7 +2633,10 @@ def test_shipped_reasoning_levels():
     with_levels = {(n, m) for n, c in p.PROVIDERS.items() for m in c["reasoning_levels"]}
     # Set once for the dse group, so every DSE host carries them.
     assert with_levels == {(h, m) for h in ("nimbus", "nimbus2", "nimbus3", "gemma4-nimbus")
-                           for m in ("inkling-2-mini", "glm-5.3-flash")} | {("nrp", "deepseek-v4-flash")}
+                           for m in ("inkling-2-mini", "glm-5.3-flash")} | {
+        ("nrp", m) for m in ("deepseek-v4-flash", "qwen3-small", "qwen3", "qwen4-35b-a3b")} | {
+        ("openrouter", "deepseek/deepseek-v4.1-flash-1214"), ("openrouter", "deepseek/deepseek-v4.1-flash-1214:nitro"),
+        ("openrouter-public", "deepseek-or")}
     ink = p.PROVIDERS["nimbus3"]["reasoning_levels"]["inkling-2-mini"]
     # "none" is the template's lowest effort (0), not off, so it is not listed
     assert ink == {lvl: {"reasoning_effort": lvl} for lvl in ("low", "medium", "high")}
@@ -2643,7 +2646,9 @@ def test_shipped_reasoning_levels():
     assert "glm-5.3-flash" not in p.PROVIDERS["nimbus"]["thinking_models"]   # no on/off exists
     assert {m: s["reasoning_level"] for m, s in p.MODEL_SETTINGS.items() if "reasoning_level" in s} \
         == {"inkling-2-mini": "medium", "glm-5.3-flash": "max", "deepseek-v4-flash": "low",
-           "deepseek-nimbus": "low", "muse-glimmer-1.5": "high"}
+           "deepseek-nimbus": "low", "muse-glimmer-1.5": "high",
+           "qwen3-small": "max", "qwen3": "max", "deepseek-or": "low",
+           "deepseek/deepseek-v4.1-flash-1214": "low", "deepseek/deepseek-v4.1-flash-1214:nitro": "low"}
     _served(p, nimbus3={"inkling-2-mini"}, nimbus={"glm-5.3-flash"})
     for tier in ("public", "benchmark-free"):
         lst = {m["id"]: m.get("settings", {}) for m in p.tier_model_list(tier)}
@@ -3429,7 +3434,9 @@ def test_models_list_carries_context_length_outside_settings():
         p.SERVED.clear()
         pub = {m["id"]: m for m in asyncio.run(p.list_models(authorization="Bearer k-tpl"))["data"]}
         assert pub["qwen3-small"]["context_length"] == 1000000
-        assert pub["qwen3-small"]["settings"] == {"label": "qwen3-small (NRP)", "reasoning_toggle": True}
+        assert pub["qwen3-small"]["settings"] == {
+            "label": "qwen3-small (NRP)", "reasoning_level": "max",
+            "reasoning_levels": ["none", "low", "medium", "max"]}
         bf = {m["id"]: m for m in asyncio.run(p.list_models(authorization="Bearer k-bf"))["data"]}
         assert "context_length" not in bf["gpt-oss"]                 # not known
         assert all("context_length" not in m.get("settings", {}) for m in pub.values())
@@ -3565,7 +3572,7 @@ def test_models_list_derives_reasoning_toggle_from_thinking_models():
     _served(p, nimbus={"qwen4-nimbus"}, nimbus3={"inkling-2-mini"},
             nimbus2={"deepseek-nimbus"})
     lst = {m["id"]: m for m in p.tier_model_list("benchmark-free")}
-    for mid in ("glm-5", "qwen3", "deepseek-nimbus", "qwen4-nimbus"):
+    for mid in ("glm-5", "gemma", "deepseek-nimbus", "qwen4-nimbus"):
         assert lst[mid]["settings"]["reasoning_toggle"] is True, mid
     for mid in ("minimax-m2", "inkling-2-mini"):                 # no thinking switch
         assert "reasoning_toggle" not in lst[mid].get("settings", {}), mid
@@ -3742,6 +3749,41 @@ def test_nrp_deepseek_levels():
         _, _, payload = p.build_upstream_call(req, "nrp", p.PROVIDERS["nrp"], "deepseek-v4-flash", level)
         assert payload.get("reasoning_effort") == effort, level
         assert payload.get("chat_template_kwargs") == kwargs, level
+
+
+def test_nrp_qwen_and_openrouter_deepseek_levels():
+    """Each level sends only an effort its server accepts (NRP's 400s and
+    OpenRouter's catalog, 2026-12-30). A request that picks no level gets low on
+    OpenRouter's DeepSeek and no reasoning field on the Qwen models. The
+    benchmark's key has no table, so its calls never get the default."""
+    p = _reload(PROXY_KEY="testkey")
+    off, D = ("chat_template_kwargs", {"enable_thinking": False}), "deepseek/deepseek-v4.1-flash-1214"
+    eff = lambda e: ("reasoning_effort", e)
+    qwen38 = {"none": off, "low": eff("low"), "medium": eff("medium"), "max": None}
+    ords = {lvl: eff(lvl) for lvl in ("none", "low", "high", "max")}
+    for prov, model, tier, sends in (
+            ("nrp", "qwen3-small", "public", qwen38), ("nrp", "qwen3", "private", qwen38),
+            ("nrp", "qwen4-35b-a3b", "public",
+             {"none": off, "low": eff("low"), "high": eff("high"), "max": eff("xhigh")}),
+            ("openrouter", D, "private", ords), ("openrouter", D + ":nitro", "private", ords),
+            ("openrouter-public", "deepseek-or", "public", ords)):
+        listed = {m["id"]: m["settings"] for m in p.tier_model_list(tier)}[model]
+        assert listed["reasoning_levels"] == list(sends), model
+        assert "reasoning_toggle" not in listed
+        unpicked = eff("low") if prov.startswith("openrouter") else None
+        assert listed.get("reasoning_level") == {"qwen4-35b-a3b": None}.get(
+            model, "low" if unpicked else "max")
+        for level, want in [*sends.items(), (None, unpicked)]:
+            req = p.ChatRequest(model=model, messages=[{"role": "user", "content": "hi"}],
+                                reasoning_level=level)
+            applied = p.resolve_reasoning_level(req)[0]
+            payload = p.build_upstream_call(req, prov, p.PROVIDERS[prov], model, applied)[2]
+            got = {k: payload[k] for k in ("reasoning_effort", "chat_template_kwargs") if k in payload}
+            assert got == (dict([want]) if want else {}), (model, level)
+    req = p.ChatRequest(model=D, messages=[{"role": "user", "content": "hi"}])
+    payload = p.build_upstream_call(req, "openrouter-benchmark", p.PROVIDERS["openrouter-benchmark"],
+                                    D, p.resolve_reasoning_level(req)[0])[2]
+    assert "reasoning_effort" not in payload
 
 
 # Trimmed from the DSE hosts' /v1/models on 2026-12-21.
