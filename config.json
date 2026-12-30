@@ -22,6 +22,24 @@
           "low": { "reasoning_effort": "low" },
           "high": { "reasoning_effort": "high" },
           "max": { "server_default": true }
+        },
+        "qwen3-small": {
+          "none": { "enable_thinking": false },
+          "low": { "reasoning_effort": "low" },
+          "medium": { "reasoning_effort": "medium" },
+          "max": { "server_default": true }
+        },
+        "qwen3": {
+          "none": { "enable_thinking": false },
+          "low": { "reasoning_effort": "low" },
+          "medium": { "reasoning_effort": "medium" },
+          "max": { "server_default": true }
+        },
+        "qwen4-35b-a3b": {
+          "none": { "enable_thinking": false },
+          "low": { "reasoning_effort": "low" },
+          "high": { "reasoning_effort": "high" },
+          "max": { "reasoning_effort": "xhigh" }
         }
       },
       "model_prefixes": []
@@ -48,6 +66,20 @@
         "~"
       ],
       "models": [],
+      "reasoning_levels": {
+        "deepseek/deepseek-v4.1-flash-1214": {
+          "none": { "reasoning_effort": "none" },
+          "low": { "reasoning_effort": "low" },
+          "high": { "reasoning_effort": "high" },
+          "max": { "reasoning_effort": "max" }
+        },
+        "deepseek/deepseek-v4.1-flash-1214:nitro": {
+          "none": { "reasoning_effort": "none" },
+          "low": { "reasoning_effort": "low" },
+          "high": { "reasoning_effort": "high" },
+          "max": { "reasoning_effort": "max" }
+        }
+      },
       "default_max_tokens": 32768,
       "max_tokens_ceiling": 32768
     },
@@ -63,6 +95,14 @@
       ],
       "model_aliases": {
         "deepseek-or": "deepseek/deepseek-v4.1-flash-1214"
+      },
+      "reasoning_levels": {
+        "deepseek-or": {
+          "none": { "reasoning_effort": "none" },
+          "low": { "reasoning_effort": "low" },
+          "high": { "reasoning_effort": "high" },
+          "max": { "reasoning_effort": "max" }
+        }
       },
       "model_prefixes": [],
       "fallback_statuses": [
@@ -257,8 +297,8 @@
     "deepseek-v4-flash": { "label": "deepseek-v4-flash (NRP)", "context_length": 1048576, "reasoning_level": "low" },
     "glm-5": { "label": "glm-5 (NRP)", "context_length": 1048576 },
     "kimi": { "label": "kimi (NRP)", "context_length": 131072 },
-    "qwen3": { "label": "qwen3 (NRP)", "context_length": 1000000 },
-    "qwen3-small": { "label": "qwen3-small (NRP)", "context_length": 1000000 },
+    "qwen3": { "label": "qwen3 (NRP)", "context_length": 1000000, "reasoning_level": "max" },
+    "qwen3-small": { "label": "qwen3-small (NRP)", "context_length": 1000000, "reasoning_level": "max" },
     "gpt-oss": { "label": "gpt-oss (NRP)" },
     "minimax-m2": { "label": "minimax-m2 (NRP)", "context_length": 1048576 },
     "gemma": { "label": "gemma (NRP)", "context_length": 262144 },
