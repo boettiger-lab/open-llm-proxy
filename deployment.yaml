@@ -79,6 +79,8 @@ spec:
                       - cph-blade01.humboldt.edu
                       - cph-blade03.humboldt.edu
                       - cph-blade05.humboldt.edu
+                      # Drops packets over ~1.2 KB (2026-12-30, SchmidtDSE/geo-query#673).
+                      - nautilus-it-gpu06.fullerton.edu
       initContainers:
       - name: git-sync
         image: alpine/git:latest

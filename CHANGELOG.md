@@ -8,6 +8,11 @@ See [Releases](README.md#releases) for how a release is cut.
 
 ## [Unreleased]
 
+### Changed
+- **Proxy pods stay off `nautilus-it-gpu06.fullerton.edu`.** The node drops packets over about
+  1.2 KB, so large requests and replies hang while health checks still pass. Both NRP deployments
+  use this rule. SchmidtDSE/geo-query#673 tracks when it can be removed.
+
 ### Removed
 - **The project `.mcp.json`.** Its `duckdb-geo` entry had no credentials, and the server now
   requires a bearer token. The entry overrode a working user-scope one, so sessions in this repo
