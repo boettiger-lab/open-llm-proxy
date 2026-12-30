@@ -854,6 +854,9 @@ NAMESPACED_DEFAULT_PROVIDER = resolve_namespaced_default_provider(config, PROVID
 # `upstream_timeout_seconds` replaces UPSTREAM_TIMEOUT_SECONDS for this tier's
 # calls (#190): benchmark runs give a call hours, while apps cap theirs far
 # below the 20-minute default. It is inherited through `extends`.
+# `fallbacks: false` turns the fallback chain off for this tier's calls (#247):
+# a benchmark must get the backend's own error, not another model's answer. It
+# is inherited through `extends`.
 # A model outside the caller's tier gets a 403; `GET /v1/models` returns the
 # tier's list, in order, with the default flagged. No `tiers` key -> every
 # routable model is allowed (cirrus and other deployments keep their behavior).
@@ -887,6 +890,7 @@ def resolve_tiers(cfg: dict):
             parents = [parents]
         models, auto, default, timeout, transcription = [], [], None, None, None
         limits = {}
+        fallbacks = True
         for parent in parents:
             inherited = resolve(parent, stack + (name,))
             limits = {**inherited["limits"], **limits}
@@ -894,11 +898,16 @@ def resolve_tiers(cfg: dict):
             auto += [a for a in inherited["auto"] if a not in auto]
             default = default or inherited["default_model"]
             timeout = timeout or inherited["upstream_timeout_seconds"]
+            fallbacks = fallbacks and inherited["fallbacks"]
             transcription = transcription or inherited["transcription_model"]
         if spec.get("upstream_timeout_seconds") is not None:
             timeout = float(spec["upstream_timeout_seconds"])
             if timeout <= 0:
                 raise ValueError(f"tiers.{name}.upstream_timeout_seconds must be positive")
+        if "fallbacks" in spec:
+            fallbacks = spec["fallbacks"]
+            if not isinstance(fallbacks, bool):
+                raise ValueError(f"tiers.{name}.fallbacks must be true or false")
         models += [m for m in (spec.get("models") or []) if m not in models]
         for a in spec.get("auto") or []:
             if not (cfg.get("providers") or {}).get(a, {}).get("discover_models"):
@@ -933,7 +942,8 @@ def resolve_tiers(cfg: dict):
         limits = {**limits, **own}
         out[name] = {"default_model": default, "models": tuple(models), "auto": tuple(auto),
                      "provider_overrides": overrides, "upstream_timeout_seconds": timeout,
-                     "transcription_model": transcription, "limits": limits}
+                     "transcription_model": transcription, "limits": limits,
+                     "fallbacks": fallbacks}
         return out[name]
 
     for name in tiers:
@@ -1182,7 +1192,8 @@ BUDGETS = resolve_budgets(config)
 # spending cap can add the status it answers with once the cap is spent (402
 # or 403 on OpenRouter), so callers move on to a free backend instead of
 # seeing the error. Each substitute must be in the caller's tier and have an
-# API key, or it is skipped. The response row names the backend that answered
+# API key, or it is skipped. A tier with `fallbacks: false` never uses the
+# chain. The response row names the backend that answered
 # in `model`/`provider`, the first refused attempt in `fallback_from`, and,
 # when more than one was refused, all of them in `fallback_attempts`.
 FALLBACK_STATUSES = frozenset({429, 500, 502, 503, 504})
@@ -1215,8 +1226,11 @@ def should_fall_back(exc: Exception, provider_config: dict = None) -> bool:
 
 def fallback_routes(model: str, tier: str) -> list:
     """[(provider_name, provider_config, model), ...] to retry `model` on, in
-    order, leaving out substitutes outside `tier`, unroutable or without a key."""
+    order, leaving out substitutes outside `tier`, unroutable or without a key.
+    Empty when the tier turns fallbacks off."""
     routes = []
+    if not ((TIERS or {}).get(tier) or {}).get("fallbacks", True):
+        return routes
     for alt in FALLBACKS.get(model, ()):
         if not model_in_tier(alt, tier):
             continue

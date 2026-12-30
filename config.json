@@ -214,6 +214,7 @@
       "limits": { "body_bytes": 16000000, "input_chars": 4000000, "messages": 1500, "tools": 64 },
       "default_model": "deepseek-v4-flash",
       "upstream_timeout_seconds": 14400,
+      "fallbacks": false,
       "models": [
         "deepseek-v4-flash",
         "glm-5",
@@ -235,6 +236,7 @@
       "limits": { "body_bytes": 16000000, "input_chars": 4000000, "messages": 1500, "tools": 64 },
       "default_model": "deepseek/deepseek-v4.1-flash-1214",
       "upstream_timeout_seconds": 14400,
+      "fallbacks": false,
       "models": [
         "deepseek/deepseek-v4.1-flash-1214",
         "nvidia/nemotron-3.5-super-vl",

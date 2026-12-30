@@ -9,6 +9,10 @@ See [Releases](README.md#releases) for how a release is cut.
 ## [Unreleased]
 
 ### Changed
+- **Benchmark calls no longer fall back to another model (#247).** A tier can set
+  `"fallbacks": false`, and `benchmark-free` and `benchmark-paid` do. Their calls get the
+  backend's own error, or a 404 when the model isn't being served, instead of a substitute's
+  answer. App tiers are unchanged.
 - **OpenRouter's DeepSeek V4.1 Flash moves to the 1214 checkpoint everywhere.** It replaces 1017
   as the private default and its `:nitro` variant (`bosl-private` inherits both), as the model
   behind public's `deepseek-or`, and as the `benchmark-paid` default. No tier offers 1017 any
