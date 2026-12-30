@@ -10,6 +10,7 @@ import datetime
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import textwrap
@@ -49,6 +50,9 @@ class DiskS3:
             from botocore.exceptions import ClientError
             raise ClientError({"Error": {"Code": "404"}}, "HeadObject")
 
+    def upload_file(self, local, bucket, key):
+        shutil.copyfile(local, self.root / key.removeprefix(f"{self.root}/"))
+
     def delete_objects(self, Bucket, Delete):
         for o in Delete["Objects"]:
             (self.root / o["Key"]).unlink()
@@ -58,7 +62,7 @@ def run_job(job, root):
     for d in ("consolidated", "sessions", "session-rollup"):
         for t in ("daily", "monthly"):
             (Path(root) / d / t).mkdir(parents=True, exist_ok=True)
-    code = script(job).replace("s3://{BUCKET}", str(root))
+    code = script(job).replace("s3://{BUCKET}", str(root)).replace("/tmp/reflatten", f"{root}/reflatten")
     code = re.sub(r'con\.execute\(f"""\s*CREATE SECRET.*?"""\)', "", code, flags=re.S)
     fake = types.ModuleType("boto3")
     fake.client = lambda *a, **k: DiskS3(root)
