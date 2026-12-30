@@ -1753,7 +1753,7 @@ def log_request(provider: str, model: str, messages: List[Dict], tools_count: in
     _log("📥 REQUEST", log_entry)
 
 @_never_raises
-def log_response(provider: str, model: str, response_data: dict, latency_ms: int, error: str = None, origin: str = None, request_id: str = None, session_id: str = None, client: str = None, upstream_headers: dict = None, dialect_repaired: int = 0, key_name: str = None, client_ip: str = None, tier: str = None, user: str = None, app: str = None, fallback_from: dict = None, fallback_attempts: list = None):
+def log_response(provider: str, model: str, response_data: dict, latency_ms: int, error: str = None, origin: str = None, request_id: str = None, session_id: str = None, client: str = None, upstream_headers: dict = None, dialect_repaired: int = 0, key_name: str = None, client_ip: str = None, tier: str = None, user: str = None, app: str = None, fallback_from: dict = None, fallback_attempts: list = None, upstream_model: str = None):
     """Log response in structured JSON format"""
     log_entry = {
         "timestamp": datetime.utcnow().isoformat() + "Z",
@@ -1824,6 +1824,12 @@ def log_response(provider: str, model: str, response_data: dict, latency_ms: int
         # is only our route ("openrouter"). Absent for NRP/nimbus.
         if response_data.get("provider"):
             log_entry["upstream_provider"] = response_data["provider"]
+
+        # The model the backend says answered, when that is not the id we logged:
+        # the checkpoint behind a floating id (`~deepseek/deepseek-flash-latest`)
+        # or behind one of our aliases (`deepseek-or`) (#263).
+        if upstream_model and upstream_model != model:
+            log_entry["upstream_model"] = upstream_model
 
         # Extract token usage if available
         if "usage" in response_data:
@@ -2253,6 +2259,7 @@ async def proxy_chat(request: ChatRequest, http_request: Request, authorization:
             result = response.json()
             if provider_config.get("api") == "audio_transcriptions":
                 result = transcript_as_completion(result, served_model, request_id)
+            upstream_model = result.get("model") if isinstance(result, dict) else None
             # Answer under the proxy's id for the model that served it, not the
             # upstream alias (`deepseek-nimbus`, not nimbus2's `deepseek-v4-flash`).
             if payload["model"] != served_model and isinstance(result, dict) and "model" in result:
@@ -2282,7 +2289,7 @@ async def proxy_chat(request: ChatRequest, http_request: Request, authorization:
                       f"(model={request.model}, request_id={request_id}) — the caller may "
                       f"already have given up on this turn and seen a gateway 502/504",
                       flush=True)
-            log_response(provider_name, served_model, result, latency_ms, origin=origin, request_id=request_id, session_id=session_id, client=client, key_name=key_name, client_ip=client_ip, tier=tier, user=user, app=app, dialect_repaired=dialect_repaired, fallback_from=fallback_from, fallback_attempts=refused)
+            log_response(provider_name, served_model, result, latency_ms, origin=origin, request_id=request_id, session_id=session_id, client=client, key_name=key_name, client_ip=client_ip, tier=tier, user=user, app=app, dialect_repaired=dialect_repaired, fallback_from=fallback_from, fallback_attempts=refused, upstream_model=upstream_model)
 
             usage = result.get("usage") or {}
             charged = usage.get("completion_tokens") or 0

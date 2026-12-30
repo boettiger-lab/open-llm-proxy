@@ -14,10 +14,16 @@ See [Releases](README.md#releases) for how a release is cut.
   `X-Client`. `key_name`, `tier` and `upstream_provider` are now flat columns too. Both
   consolidation jobs rebuild older files, so the columns cover the logs back to April 2026. The
   rebuild streams through local disk, since holding November in memory ran out at 4 GB.
+- **`upstream_model` on response rows (#263).** The model the backend says answered, when it differs from
+  the logged `model`. It names the checkpoint behind a floating id or an alias.
 - **Tests for the consolidation jobs.** `test_consolidate.py` runs the code embedded in both
   CronJob manifests against a bucket on disk.
 
 ### Changed
+- **App-facing DeepSeek entries follow the latest Flash (#263).** The private default, its `:nitro`
+  variant and public's `deepseek-or` use OpenRouter's `~deepseek/deepseek-flash-latest` in place of the
+  1214 checkpoint, so a new release needs no edit here. `benchmark-paid` keeps 1214. A client that
+  names the 1214 id on an app tier now gets a 403.
 - **The session rollup's `app` uses the logged app name when there is one (#152)**, and the
   hostname otherwise. An app whose hostname differs from its name (`wetlands-v2` at
   `wetlands.nrp-nautilus.io`) now has its own name from 2026-11 on.
