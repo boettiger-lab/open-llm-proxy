@@ -643,8 +643,9 @@ def build_provider_entry(provider_config: dict) -> dict:
         "prefixes": provider_config.get("model_prefixes", provider_config.get("models", [])),
         "extra_headers": provider_config.get("extra_headers", {}),
         # OpenRouter `provider` fields sent on every call to this provider, over
-        # whatever the client asked for, e.g. {"zdr": true}: only hosts that keep
-        # no prompts.
+        # whatever the client asked for. `zdr` alone still allows hosts that keep
+        # prompts for abuse review ("Safety Retention") when the account does, and
+        # OpenRouter has no per-request field against that, so `ignore` names them.
         "routing": provider_config.get("routing") or {},
         "thinking_models": provider_config.get("thinking_models", {}),
         # Shared reasoning levels -> what this provider's copy of a model takes
@@ -2051,7 +2052,10 @@ def build_upstream_call(request, provider_name: str, provider_config: dict, mode
             payload["usage"] = request.usage
     # The provider's own routing rules win, so a client cannot loosen them.
     if provider_config.get("routing"):
-        payload["provider"] = {**(payload.get("provider") or {}), **provider_config["routing"]}
+        asked, rules = payload.get("provider") or {}, provider_config["routing"]
+        payload["provider"] = {**asked, **rules}
+        if asked.get("ignore") and rules.get("ignore"):
+            payload["provider"]["ignore"] = list(dict.fromkeys(rules["ignore"] + asked["ignore"]))
 
     # Cache salt: isolate this deployment's cached responses from other NRP tenants
     if CACHE_SALT and provider_name == "nrp":

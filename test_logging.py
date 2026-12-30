@@ -3353,10 +3353,12 @@ def test_every_openrouter_call_requires_zero_data_retention():
     routes = [n for n, c in p.PROVIDERS.items() if "openrouter.ai" in c["endpoint"]]
     assert set(routes) == {"openrouter", "openrouter-public", "openrouter-benchmark"}
     for name in routes:
-        for block in (None, {"zdr": False, "sort": "price"}):
+        for block in (None, {"zdr": False, "sort": "price", "ignore": ["baidu"]}):
             req = p.ChatRequest(model="m", messages=msgs, provider=block)
             sent = p.build_upstream_call(req, name, p.PROVIDERS[name], "m", None)[2]["provider"]
             assert sent["zdr"] is True, name
+            assert {"openai", "google-vertex"} <= set(sent["ignore"]), name
+            assert ("baidu" in sent["ignore"]) == bool(block and name == "openrouter")
             assert sent.get("sort") == ("price" if block and name == "openrouter" else None)
     req = p.ChatRequest(model="qwen3", messages=msgs, provider={"zdr": True})
     assert "provider" not in p.build_upstream_call(req, "nrp", p.PROVIDERS["nrp"], "qwen3", None)[2]

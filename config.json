@@ -51,7 +51,7 @@
         "HTTP-Referer": "https://open-llm-proxy.nrp-nautilus.io",
         "X-Title": "Open LLM Proxy"
       },
-      "routing": { "zdr": true },
+      "routing": { "zdr": true, "ignore": ["openai", "google-vertex"] },
       "model_prefixes": [
         "anthropic/",
         "mistralai/",
@@ -91,7 +91,7 @@
         "HTTP-Referer": "https://open-llm-proxy.nrp-nautilus.io",
         "X-Title": "Open LLM Proxy"
       },
-      "routing": { "zdr": true },
+      "routing": { "zdr": true, "ignore": ["openai", "google-vertex"] },
       "models": [
         "deepseek-or"
       ],
@@ -126,7 +126,7 @@
         "HTTP-Referer": "https://open-llm-proxy.nrp-nautilus.io",
         "X-Title": "Open LLM Proxy"
       },
-      "routing": { "zdr": true },
+      "routing": { "zdr": true, "ignore": ["openai", "google-vertex"] },
       "models": [],
       "model_prefixes": [],
       "default_max_tokens": 32768,
