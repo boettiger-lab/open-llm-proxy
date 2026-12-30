@@ -8,6 +8,8 @@ See [Releases](README.md#releases) for how a release is cut.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-30
+
 ### Added
 - **Reasoning levels for the Qwen and OpenRouter DeepSeek models apps can pick (#214).** NRP
   `qwen3-small` and `qwen3` list none, low, medium and max; NRP `qwen4-35b-a3b` and OpenRouter's
@@ -18,6 +20,19 @@ See [Releases](README.md#releases) for how a release is cut.
   `high`. NRP's copy of the same checkpoint already defaults to `low`: on the benchmark it took
   a median of 27 s a question against 48 s for that server's default, and passed 97.3% against
   99.1%. `benchmark-paid` calls do not get this default.
+- **A label and default level for `muse-glimmer-1.5`.** It is labelled `muse-glimmer-1.5 (DSE)`
+  and defaults to `high`, its server's own default effort. That is the setting glen-benchmark's
+  judge-free run `mgh1220` (2026-12-20) used, since it sent no reasoning field. Its levels, from
+  discovery (#252), are low, medium, high and max (`xhigh`).
+- **Reasoning levels from discovery (#252).** A self-hosted model with no `reasoning_levels`
+  entry now gets its levels from what its server advertises in `/v1/models`
+  (`reasoning.supported_efforts`). `max` maps to the server's `max`, else `xhigh`. `none` is
+  offered only when the server also reports `capabilities.thinking_switch`. A configured entry
+  still wins for that model. So `deepseek-nimbus` (DeepSeek-V4.1-Flash-1214) lists none, low,
+  medium, high and max, and `muse-glimmer-1.5` lists low, medium, high and max: it still
+  reasons with `none` or `enable_thinking: false`. `deepseek-nimbus` defaults to `low`, as NRP's
+  copy of the same checkpoint does.
+  Discovery also reads `context_length` when a server gives no `max_model_len`.
 
 ### Changed
 - **Benchmark calls no longer fall back to another model (#247).** A tier can set
@@ -31,32 +46,13 @@ See [Releases](README.md#releases) for how a release is cut.
 - **Proxy pods stay off `nautilus-it-gpu06.fullerton.edu`.** The node drops packets over about
   1.2 KB, so large requests and replies hang while health checks still pass. Both NRP deployments
   use this rule. SchmidtDSE/geo-query#673 tracks when it can be removed.
+- **`deepseek-nimbus` points at `deepseek-v41-flash-1214`.** nimbus2 replaced the older
+  `deepseek-v4-flash` checkpoint with the 1214 one, so the old alias matched nothing.
 
 ### Removed
 - **The project `.mcp.json`.** Its `duckdb-geo` entry had no credentials, and the server now
   requires a bearer token. The entry overrode a working user-scope one, so sessions in this repo
   could not connect. Configure `duckdb-geo` at user scope instead.
-
-### Added
-- **A label and default level for `muse-glimmer-1.5`.** It is labelled `muse-glimmer-1.5 (DSE)`
-  and defaults to `high`, its server's own default effort. That is the setting glen-benchmark's
-  judge-free run `mgh1220` (2026-12-20) used, since it sent no reasoning field. Its levels, from
-  discovery (#252), are low, medium, high and max (`xhigh`).
-
-### Added
-- **Reasoning levels from discovery (#252).** A self-hosted model with no `reasoning_levels`
-  entry now gets its levels from what its server advertises in `/v1/models`
-  (`reasoning.supported_efforts`). `max` maps to the server's `max`, else `xhigh`. `none` is
-  offered only when the server also reports `capabilities.thinking_switch`. A configured entry
-  still wins for that model. So `deepseek-nimbus` (DeepSeek-V4.1-Flash-1214) lists none, low,
-  medium, high and max, and `muse-glimmer-1.5` lists low, medium, high and max: it still
-  reasons with `none` or `enable_thinking: false`. `deepseek-nimbus` defaults to `low`, as NRP's
-  copy of the same checkpoint does. `muse-glimmer-1.5` has no default level yet.
-  Discovery also reads `context_length` when a server gives no `max_model_len`.
-
-### Changed
-- **`deepseek-nimbus` points at `deepseek-v41-flash-1214`.** nimbus2 replaced the older
-  `deepseek-v4-flash` checkpoint with the 1214 one, so the old alias matched nothing.
 
 ## [0.3.0] - 2026-12-20
 
@@ -1352,7 +1348,8 @@ that accumulated state as a baseline and starts tracking changes going forward.
 - Pods pull application code by cloning `main` at startup (init container); a
   rollout is `kubectl rollout restart`, no image build.
 
-[Unreleased]: https://github.com/boettiger-lab/open-llm-proxy/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/boettiger-lab/open-llm-proxy/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/boettiger-lab/open-llm-proxy/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/boettiger-lab/open-llm-proxy/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/boettiger-lab/open-llm-proxy/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/boettiger-lab/open-llm-proxy/releases/tag/v0.1.0
