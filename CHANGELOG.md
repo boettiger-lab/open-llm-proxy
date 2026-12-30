@@ -20,6 +20,11 @@ See [Releases](README.md#releases) for how a release is cut.
   CronJob manifests against a bucket on disk.
 
 ### Changed
+- **Every OpenRouter call requires zero data retention.** It also skips OpenAI, Google
+  and Azure, which may keep prompts for abuse review. The proxy sends both rules on all three OpenRouter
+  routes, set by a provider's new `routing` field, and a client cannot turn them off.
+- **`openai/gpt-6-luna` is no longer offered.** It was in `benchmark-paid` only, and no tier now offers an
+  OpenAI or Google model through OpenRouter.
 - **App-facing DeepSeek entries follow the latest Flash (#263).** The private default, its `:nitro`
   variant and public's `deepseek-or` use OpenRouter's `~deepseek/deepseek-flash-latest` in place of the
   1214 checkpoint, so a new release needs no edit here. `benchmark-paid` keeps 1214. A client that

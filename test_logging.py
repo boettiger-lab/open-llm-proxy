@@ -3008,7 +3008,7 @@ def test_shipped_benchmark_tiers_split_free_from_paid():
         assert m["provider"] in ("nrp", "nimbus", "nimbus2", "gemma4-nimbus", "nimbus3"), m
     for judge in ("deepseek-v4-flash", "glm-5", "qwen3"):   # glen's NRP judge panels
         assert p.model_in_tier(judge, "benchmark-free"), judge
-    assert len(paid["models"]) == 9 and paid["auto"] == ()
+    assert len(paid["models"]) == 8 and paid["auto"] == ()
     assert "amazon/ergo-1.0:nitro" in paid["models"] and not p.model_in_tier("amazon/ergo-1.0:nitro", "public")
     assert not set(paid["models"]) & set(free["models"])
     listed = {m["id"]: m["provider"] for m in p.tier_model_list("benchmark-paid")}
@@ -3345,6 +3345,32 @@ def test_capped_public_key_serves_the_latest_flash_and_falls_back_on_a_spent_cap
     assert resp[0]["provider"] == "nrp" and resp[0]["fallback_from"]["status"] == 402
 
 
+def test_every_openrouter_call_requires_zero_data_retention():
+    """Each OpenRouter route sends `zdr: true`, and a client's own block can add
+    to it but not turn it off. Other backends get no `provider` field."""
+    p = importlib.reload(llm_proxy)
+    msgs = [{"role": "user", "content": "hi"}]
+    routes = [n for n, c in p.PROVIDERS.items() if "openrouter.ai" in c["endpoint"]]
+    assert set(routes) == {"openrouter", "openrouter-public", "openrouter-benchmark"}
+    for name in routes:
+        for block in (None, {"zdr": False, "sort": "price", "ignore": ["baidu"]}):
+            req = p.ChatRequest(model="m", messages=msgs, provider=block)
+            sent = p.build_upstream_call(req, name, p.PROVIDERS[name], "m", None)[2]["provider"]
+            assert sent["zdr"] is True, name
+            assert {"openai", "google-vertex", "google-ai-studio", "azure"} <= set(sent["ignore"]), name
+            assert ("baidu" in sent["ignore"]) == bool(block and name == "openrouter")
+            assert sent.get("sort") == ("price" if block and name == "openrouter" else None)
+    req = p.ChatRequest(model="qwen3", messages=msgs, provider={"zdr": True})
+    assert "provider" not in p.build_upstream_call(req, "nrp", p.PROVIDERS["nrp"], "qwen3", None)[2]
+
+
+def test_no_tier_offers_openai_or_google_models_on_openrouter():
+    p = importlib.reload(llm_proxy)
+    for name, tier in p.TIERS.items():
+        for model in tier["models"]:
+            assert not model.lstrip("~").startswith(("openai/", "google/")), (name, model)
+
+
 def test_app_tiers_follow_the_latest_flash_and_the_benchmark_stays_pinned():
     """Apps follow OpenRouter's floating DeepSeek Flash id, so a new checkpoint
     needs no edit; paid scores stay tied to a dated one (#263)."""
@@ -3478,8 +3504,8 @@ def test_models_list_carries_context_length_outside_settings():
         assert "context_length" not in bf["gpt-oss"]                 # not known
         assert all("context_length" not in m.get("settings", {}) for m in pub.values())
         bp = {m["id"]: m for m in asyncio.run(p.list_models(authorization="Bearer k-bp"))["data"]}
-        assert bp["openai/gpt-6-luna"]["context_length"] == 1050000
-        assert bp["openai/gpt-6-luna"]["settings"] == {"label": "GPT-6 Luna (openrouter)"}
+        assert bp["minimax/minimax-m3.1-flash"]["context_length"] == 1048576
+        assert bp["minimax/minimax-m3.1-flash"]["settings"] == {"label": "MiniMax M3.1 Flash (openrouter)"}
         # a configured value overrides what the server reports
         p.SERVED["nimbus2"] = {"ids": frozenset({"deepseek-nimbus"}), "error": None,
                                "fetched_iso": "", "context": {"deepseek-nimbus": 350000}}
