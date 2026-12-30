@@ -2151,8 +2151,8 @@ def test_shipped_tiers_close_what_the_november_prober_reached():
                                  "openrouter-public"), m
     shipped = json.load(open(os.path.join(os.path.dirname(__file__), "config.json")))
     assert shipped["providers"]["openrouter-public"]["api_key_env"] == "OPENROUTER_PUBLIC_KEY"
-    assert not p.model_in_tier("deepseek/deepseek-v4.1-flash-1214", "public")
-    assert p.model_in_tier("deepseek/deepseek-v4.1-flash-1214", "private")
+    assert not p.model_in_tier("~deepseek/deepseek-flash-latest", "public")
+    assert p.model_in_tier("~deepseek/deepseek-flash-latest", "private")
 
 
 def test_key_tier_from_prefix_and_defaults():
@@ -2210,9 +2210,9 @@ def test_models_endpoint_returns_the_callers_tier_list():
         assert pub["default_model"] == "deepseek-v4-flash"
         assert [m["id"] for m in pub["data"]][0] == "deepseek-v4-flash"
         assert sum(m["default"] for m in pub["data"]) == 1
-        assert prv["default_model"] == "deepseek/deepseek-v4.1-flash-1214"
-        assert "deepseek/deepseek-v4.1-flash-1214" not in {m["id"] for m in pub["data"]}
-        assert "deepseek/deepseek-v4.1-flash-1214" in {m["id"] for m in prv["data"]}
+        assert prv["default_model"] == "~deepseek/deepseek-flash-latest"
+        assert "~deepseek/deepseek-flash-latest" not in {m["id"] for m in pub["data"]}
+        assert "~deepseek/deepseek-flash-latest" in {m["id"] for m in prv["data"]}
     finally:
         del os.environ["PROXY_KEYS_EXTRA"]
         _reload(PROXY_KEY="testkey")
@@ -2635,7 +2635,7 @@ def test_shipped_reasoning_levels():
     assert with_levels == {(h, m) for h in ("nimbus", "nimbus2", "nimbus3", "gemma4-nimbus")
                            for m in ("inkling-2-mini", "glm-5.3-flash")} | {
         ("nrp", m) for m in ("deepseek-v4-flash", "qwen3-small", "qwen3", "qwen4-35b-a3b")} | {
-        ("openrouter", "deepseek/deepseek-v4.1-flash-1214"), ("openrouter", "deepseek/deepseek-v4.1-flash-1214:nitro"),
+        ("openrouter", "~deepseek/deepseek-flash-latest"), ("openrouter", "~deepseek/deepseek-flash-latest:nitro"),
         ("openrouter-public", "deepseek-or")}
     ink = p.PROVIDERS["nimbus3"]["reasoning_levels"]["inkling-2-mini"]
     # "none" is the template's lowest effort (0), not off, so it is not listed
@@ -2648,7 +2648,7 @@ def test_shipped_reasoning_levels():
         == {"inkling-2-mini": "medium", "glm-5.3-flash": "max", "deepseek-v4-flash": "low",
            "deepseek-nimbus": "low", "muse-glimmer-1.5": "high",
            "qwen3-small": "max", "qwen3": "max", "deepseek-or": "low",
-           "deepseek/deepseek-v4.1-flash-1214": "low", "deepseek/deepseek-v4.1-flash-1214:nitro": "low"}
+           "~deepseek/deepseek-flash-latest": "low", "~deepseek/deepseek-flash-latest:nitro": "low"}
     _served(p, nimbus3={"inkling-2-mini"}, nimbus={"glm-5.3-flash"})
     for tier in ("public", "benchmark-free"):
         lst = {m["id"]: m.get("settings", {}) for m in p.tier_model_list(tier)}
@@ -3051,7 +3051,7 @@ def test_shipped_tiers_extend_without_changing_their_lists():
     """private is a short list of its own and does not extend public."""
     p = importlib.reload(llm_proxy)
     pub, prv = (p.TIERS[t]["models"] for t in ("public", "private"))
-    assert prv == ("deepseek/deepseek-v4.1-flash-1214", "deepseek/deepseek-v4.1-flash-1214:nitro",
+    assert prv == ("~deepseek/deepseek-flash-latest", "~deepseek/deepseek-flash-latest:nitro",
                    "deepseek-v4-flash", "qwen3", "deepseek-nimbus", "qwen4-35b-a3b",
                    "qwen4-nimbus", "amazon/ergo-1.0:nitro")
     assert p.route_for_tier("amazon/ergo-1.0:nitro", "private")[0] == "openrouter"
@@ -3076,10 +3076,10 @@ def test_shipped_tiers_extend_without_changing_their_lists():
     # BOSL's signed-in app opens on Ergo; the public one keeps its parent's default.
     assert p.TIERS["bosl-public"]["default_model"] == p.TIERS["public"]["default_model"]
     assert p.TIERS["bosl-private"]["default_model"] == "amazon/ergo-1.0:nitro"
-    assert not p.model_in_tier("deepseek/deepseek-v4.1-flash-1214", "bosl-public")
+    assert not p.model_in_tier("~deepseek/deepseek-flash-latest", "bosl-public")
     assert p.TIERS["private"]["auto"] == ()
     assert p.TIERS["public"]["default_model"] == "deepseek-v4-flash"
-    assert p.TIERS["private"]["default_model"] == "deepseek/deepseek-v4.1-flash-1214"
+    assert p.TIERS["private"]["default_model"] == "~deepseek/deepseek-flash-latest"
 
 
 def test_provider_override_bills_one_tier_to_its_own_key():
@@ -3090,7 +3090,7 @@ def test_provider_override_bills_one_tier_to_its_own_key():
     from unittest.mock import patch
     import pytest
     p = _reload(PROXY_KEY="testkey")
-    model = "deepseek/deepseek-v4.1-flash-1214"
+    model = "amazon/ergo-1.0:nitro"
     assert p.route_for_tier(model, "private")[0] == "openrouter"
     assert p.route_for_tier(model, "benchmark-paid")[0] == "openrouter-benchmark"
     assert p.route_for_tier("deepseek-v4-flash", "benchmark-paid")[0] == "nrp"
@@ -3332,24 +3332,61 @@ def test_keyless_provider_goes_straight_to_its_fallback():
                                         "status": None, "error": "no API key", "latency_ms": 0}
 
 
-def test_capped_public_key_serves_the_1214_checkpoint_and_falls_back_on_a_spent_cap():
+def test_capped_public_key_serves_the_latest_flash_and_falls_back_on_a_spent_cap():
     from unittest.mock import patch
     p = _reload(PROXY_KEY="testkey")
     p._log_buffer.clear()
     posts, run = _fallback_harness(p, statuses={"openrouter.ai": 402})
     with patch.dict(p.PROVIDERS["openrouter-public"], {"api_key": "capped"}):
         run(p.ChatRequest(model="deepseek-or", messages=[{"role": "user", "content": "hi"}]))
-    assert posts[0][1]["model"] == "deepseek/deepseek-v4.1-flash-1214"   # upstream alias
+    assert posts[0][1]["model"] == "~deepseek/deepseek-flash-latest"   # upstream alias
     assert "ellm.nrp" in posts[1][0]                                       # cap spent -> NRP
     resp = [e for e in p._log_buffer if e["type"] == "response"]
     assert resp[0]["provider"] == "nrp" and resp[0]["fallback_from"]["status"] == 402
 
 
+def test_app_tiers_follow_the_latest_flash_and_the_benchmark_stays_pinned():
+    """Apps follow OpenRouter's floating DeepSeek Flash id, so a new checkpoint
+    needs no edit; paid scores stay tied to a dated one (#263)."""
+    p = importlib.reload(llm_proxy)
+    dated = "deepseek/deepseek-v4.1-flash-1214"
+    for tier in ("public", "private", "bosl-public", "bosl-private"):
+        assert not p.model_in_tier(dated, tier), tier
+    assert p.TIERS["benchmark-paid"]["default_model"] == dated
+    assert not any("latest" in m for m in p.TIERS["benchmark-paid"]["models"])
+    for tier in ("public", "private"):
+        for m in p.tier_model_list(tier):
+            if "openrouter" in m.get("label", "") and "DeepSeek" in m["label"]:
+                assert "1214" not in m["label"] and "V4" not in m["label"]
+
+
+def test_upstream_model_logged_only_when_it_differs():
+    p = _reload()
+    p._log_buffer.clear()
+    body = {"choices": [{"message": {"content": "hi"}}]}
+    p.log_response("openrouter", "~deepseek/deepseek-flash-latest", body, 1, upstream_model="deepseek/x-1214")
+    p.log_response("nrp", "qwen3", body, 1, upstream_model="qwen3")
+    p.log_response("nrp", "qwen3", body, 1)
+    assert [e.get("upstream_model") for e in p._log_buffer] == ["deepseek/x-1214", None, None]
+
+
+def test_upstream_model_survives_the_alias_rename():
+    """The client sees `deepseek-or`; the log also keeps the checkpoint."""
+    from unittest.mock import patch
+    p = _reload(PROXY_KEY="testkey")
+    p._log_buffer.clear()
+    posts, run = _fallback_harness(p)
+    with patch.dict(p.PROVIDERS["openrouter-public"], {"api_key": "capped"}):
+        out = run(p.ChatRequest(model="deepseek-or", messages=[{"role": "user", "content": "hi"}]))
+    row = [e for e in p._log_buffer if e["type"] == "response"][0]
+    assert row["model"] == "deepseek-or" and row["upstream_model"] == "~deepseek/deepseek-flash-latest"
+
+
 def test_private_nitro_variant_routes_to_openrouter_unchanged():
     """OpenRouter's `:nitro` suffix (sort providers by throughput) is just part
-    of the model id: it routes by the `deepseek/` prefix and is sent as is."""
+    of the model id: it routes by the `~` prefix and is sent as is."""
     p = _reload(PROXY_KEY="testkey")
-    nitro = "deepseek/deepseek-v4.1-flash-1214:nitro"
+    nitro = "~deepseek/deepseek-flash-latest:nitro"
     assert p.model_in_tier(nitro, "private") and not p.model_in_tier(nitro, "public")
     assert p.get_provider_for_model(nitro)[0] == "openrouter"
     posts, run = _fallback_harness(p)
@@ -3706,7 +3743,7 @@ def test_dse_tier_offers_only_dse_models():
     assert ids == {"qwen3.8": "nimbus", "qwen4-nimbus": "nimbus", "mimo-v2.6-flash": "nimbus2"}
     assert all(p.PROVIDERS[prov]["group"] == "dse" for prov in ids.values())
     for outside in ("qwen4-35b-a3b", "deepseek-v4-flash", "deepseek-or",
-                    "deepseek/deepseek-v4.1-flash-1214", "amazon/ergo-1.0:nitro"):
+                    "~deepseek/deepseek-flash-latest", "amazon/ergo-1.0:nitro"):
         assert not p.model_in_tier(outside, "dse"), outside
     # both qwen4 copies, each where its name says
     assert p.route_for_tier("qwen4-35b-a3b", "public")[0] == "nrp"
@@ -3757,7 +3794,7 @@ def test_nrp_qwen_and_openrouter_deepseek_levels():
     OpenRouter's DeepSeek and no reasoning field on the Qwen models. The
     benchmark's key has no table, so its calls never get the default."""
     p = _reload(PROXY_KEY="testkey")
-    off, D = ("chat_template_kwargs", {"enable_thinking": False}), "deepseek/deepseek-v4.1-flash-1214"
+    off, D = ("chat_template_kwargs", {"enable_thinking": False}), "~deepseek/deepseek-flash-latest"
     eff = lambda e: ("reasoning_effort", e)
     qwen38 = {"none": off, "low": eff("low"), "medium": eff("medium"), "max": None}
     ords = {lvl: eff(lvl) for lvl in ("none", "low", "high", "max")}

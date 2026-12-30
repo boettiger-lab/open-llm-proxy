@@ -67,13 +67,13 @@
       ],
       "models": [],
       "reasoning_levels": {
-        "deepseek/deepseek-v4.1-flash-1214": {
+        "~deepseek/deepseek-flash-latest": {
           "none": { "reasoning_effort": "none" },
           "low": { "reasoning_effort": "low" },
           "high": { "reasoning_effort": "high" },
           "max": { "reasoning_effort": "max" }
         },
-        "deepseek/deepseek-v4.1-flash-1214:nitro": {
+        "~deepseek/deepseek-flash-latest:nitro": {
           "none": { "reasoning_effort": "none" },
           "low": { "reasoning_effort": "low" },
           "high": { "reasoning_effort": "high" },
@@ -94,7 +94,7 @@
         "deepseek-or"
       ],
       "model_aliases": {
-        "deepseek-or": "deepseek/deepseek-v4.1-flash-1214"
+        "deepseek-or": "~deepseek/deepseek-flash-latest"
       },
       "reasoning_levels": {
         "deepseek-or": {
@@ -215,11 +215,11 @@
     },
     "private": {
       "limits": { "body_bytes": 8000000, "input_chars": 3000000, "messages": 400, "tools": 64 },
-      "default_model": "deepseek/deepseek-v4.1-flash-1214",
+      "default_model": "~deepseek/deepseek-flash-latest",
       "transcription_model": "parakeet",
       "models": [
-        "deepseek/deepseek-v4.1-flash-1214",
-        "deepseek/deepseek-v4.1-flash-1214:nitro",
+        "~deepseek/deepseek-flash-latest",
+        "~deepseek/deepseek-flash-latest:nitro",
         "deepseek-v4-flash",
         "qwen3",
         "deepseek-nimbus",
@@ -313,9 +313,10 @@
     "glm-5.3-flash": { "label": "glm-5.3-flash (DSE)", "reasoning_level": "max" },
     "inkling-2-mini": { "label": "inkling-2-mini (DSE)", "reasoning_level": "medium" },
     "xiaomi/mimo-v2.6-flash": { "label": "MiMo V2.6 Flash (openrouter)", "context_length": 1048576 },
-    "deepseek/deepseek-v4.1-flash-1214": { "label": "DeepSeek V4.1 Flash 1214 (openrouter)", "context_length": 1048576, "reasoning_level": "low" },
-    "deepseek/deepseek-v4.1-flash-1214:nitro": { "label": "DeepSeek V4.1 Flash 1214 Nitro (openrouter)", "context_length": 1048576, "reasoning_level": "low" },
-    "deepseek-or": { "label": "DeepSeek V4.1 Flash 1214 (openrouter)", "context_length": 1048576, "reasoning_level": "low" },
+    "deepseek/deepseek-v4.1-flash-1214": { "label": "DeepSeek V4.1 Flash 1214 (openrouter)", "context_length": 1048576 },
+    "~deepseek/deepseek-flash-latest": { "label": "DeepSeek Flash latest (openrouter)", "context_length": 1048576, "reasoning_level": "low" },
+    "~deepseek/deepseek-flash-latest:nitro": { "label": "DeepSeek Flash latest Nitro (openrouter)", "context_length": 1048576, "reasoning_level": "low" },
+    "deepseek-or": { "label": "DeepSeek Flash latest (openrouter)", "context_length": 1048576, "reasoning_level": "low" },
     "nvidia/nemotron-3.5-super-vl": { "label": "Nemotron 3.5 Super VL (openrouter)", "context_length": 1048576 },
     "reflection/beam-1.0-501b-a23b": { "label": "Beam 1.0 501B-A23B (openrouter)", "context_length": 1048576 },
     "z-ai/glm-5.3-flash": { "label": "GLM 5.3 Flash (openrouter)", "context_length": 1048575 },
