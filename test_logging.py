@@ -2647,7 +2647,8 @@ def test_shipped_reasoning_levels():
     assert {m: s["reasoning_level"] for m, s in p.MODEL_SETTINGS.items() if "reasoning_level" in s} \
         == {"inkling-2-mini": "medium", "glm-5.3-flash": "max", "deepseek-v4-flash": "low",
            "deepseek-nimbus": "low", "muse-glimmer-1.5": "high",
-           "qwen3-small": "max", "qwen3": "max"}
+           "qwen3-small": "max", "qwen3": "max", "deepseek-or": "low",
+           "deepseek/deepseek-v4.1-flash-1214": "low", "deepseek/deepseek-v4.1-flash-1214:nitro": "low"}
     _served(p, nimbus3={"inkling-2-mini"}, nimbus={"glm-5.3-flash"})
     for tier in ("public", "benchmark-free"):
         lst = {m["id"]: m.get("settings", {}) for m in p.tier_model_list(tier)}
@@ -3752,8 +3753,9 @@ def test_nrp_deepseek_levels():
 
 def test_nrp_qwen_and_openrouter_deepseek_levels():
     """Each level sends only an effort its server accepts (NRP's 400s and
-    OpenRouter's catalog, 2026-12-30), and a request that picks no level sends
-    no reasoning field, as before these models had levels."""
+    OpenRouter's catalog, 2026-12-30). A request that picks no level gets low on
+    OpenRouter's DeepSeek and no reasoning field on the Qwen models. The
+    benchmark's key has no table, so its calls never get the default."""
     p = _reload(PROXY_KEY="testkey")
     off, D = ("chat_template_kwargs", {"enable_thinking": False}), "deepseek/deepseek-v4.1-flash-1214"
     eff = lambda e: ("reasoning_effort", e)
@@ -3768,13 +3770,20 @@ def test_nrp_qwen_and_openrouter_deepseek_levels():
         listed = {m["id"]: m["settings"] for m in p.tier_model_list(tier)}[model]
         assert listed["reasoning_levels"] == list(sends), model
         assert "reasoning_toggle" not in listed
-        for level, want in [*sends.items(), (None, None)]:
+        unpicked = eff("low") if prov.startswith("openrouter") else None
+        assert listed.get("reasoning_level") == {"qwen4-35b-a3b": None}.get(
+            model, "low" if unpicked else "max")
+        for level, want in [*sends.items(), (None, unpicked)]:
             req = p.ChatRequest(model=model, messages=[{"role": "user", "content": "hi"}],
                                 reasoning_level=level)
             applied = p.resolve_reasoning_level(req)[0]
             payload = p.build_upstream_call(req, prov, p.PROVIDERS[prov], model, applied)[2]
             got = {k: payload[k] for k in ("reasoning_effort", "chat_template_kwargs") if k in payload}
             assert got == (dict([want]) if want else {}), (model, level)
+    req = p.ChatRequest(model=D, messages=[{"role": "user", "content": "hi"}])
+    payload = p.build_upstream_call(req, "openrouter-benchmark", p.PROVIDERS["openrouter-benchmark"],
+                                    D, p.resolve_reasoning_level(req)[0])[2]
+    assert "reasoning_effort" not in payload
 
 
 # Trimmed from the DSE hosts' /v1/models on 2026-12-21.

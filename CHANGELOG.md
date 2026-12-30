@@ -13,7 +13,11 @@ See [Releases](README.md#releases) for how a release is cut.
   `qwen3-small` and `qwen3` list none, low, medium and max; NRP `qwen4-35b-a3b` and OpenRouter's
   DeepSeek 1214 (regular, `:nitro` and `deepseek-or`) list none, low, high and max. The Qwen
   models had only an on/off toggle, and the OpenRouter ones had no control. A request that
-  picks no level is unchanged.
+  picks no level is unchanged on the Qwen models.
+- **OpenRouter's DeepSeek 1214 defaults to `low` (#214).** It ran at OpenRouter's own default,
+  `high`. NRP's copy of the same checkpoint already defaults to `low`: on the benchmark it took
+  a median of 27 s a question against 48 s for that server's default, and passed 97.3% against
+  99.1%. `benchmark-paid` calls do not get this default.
 
 ### Changed
 - **Benchmark calls no longer fall back to another model (#247).** A tier can set
