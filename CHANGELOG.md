@@ -9,6 +9,10 @@ See [Releases](README.md#releases) for how a release is cut.
 ## [Unreleased]
 
 ### Changed
+- **OpenRouter's DeepSeek V4.1 Flash moves to the 1214 checkpoint everywhere.** It replaces 1017
+  as the private default and its `:nitro` variant (`bosl-private` inherits both), as the model
+  behind public's `deepseek-or`, and as the `benchmark-paid` default. No tier offers 1017 any
+  more: a client that names a 1017 id gets a 403.
 - **Proxy pods stay off `nautilus-it-gpu06.fullerton.edu`.** The node drops packets over about
   1.2 KB, so large requests and replies hang while health checks still pass. Both NRP deployments
   use this rule. SchmidtDSE/geo-query#673 tracks when it can be removed.
