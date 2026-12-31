@@ -9,6 +9,10 @@ See [Releases](README.md#releases) for how a release is cut.
 ## [Unreleased]
 
 ### Added
+- **An `identities` map in `config.json` sets an app's tier by name (#266).** The key only proves
+  which app is calling, so moving an app to another tier is a config edit and a restart, with the
+  same key. The map ships empty: a name it does not list keeps the tier in its key's prefix, so no
+  app changes tier.
 - **A `traffic_class` column in the consolidated logs, session view and session rollup (#152).**
   It is `live`, `test` or `benchmark`, worked out from the key's tier, the origin and
   `X-Client`. `key_name`, `tier` and `upstream_provider` are now flat columns too. Both

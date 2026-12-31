@@ -2172,6 +2172,54 @@ def test_key_tier_from_prefix_and_defaults():
         _reload(PROXY_KEY="testkey")
 
 
+def test_identity_sets_the_tier_and_moving_it_keeps_the_key():
+    """#266: `GET /v1/models` with one unchanged key follows the config line."""
+    import asyncio
+    os.environ["PROXY_KEYS_EXTRA"] = "app:k-app,public/marked:k-marked,private/other:k-other"
+    try:
+        p = _reload(PROXY_KEY="prod")
+        lists = {}
+        for tier in ("dse", "private"):
+            p.IDENTITIES = p.resolve_identities(
+                {"identities": {"app": tier, "marked": tier}}, p.TIERS)
+            got = asyncio.run(p.list_models(authorization="Bearer k-app"))
+            assert got["tier"] == tier
+            assert got["default_model"] == p.TIERS[tier]["default_model"]
+            lists[tier] = [m["id"] for m in got["data"]]
+            assert p.key_identity("Bearer k-marked") == ("marked", tier)   # beats the prefix
+            assert p.key_identity("Bearer k-other") == ("other", "private")  # not listed
+        assert lists["dse"] != lists["private"]
+        p.IDENTITIES = {}
+        assert p.key_identity("Bearer k-app") == ("app", "public")
+    finally:
+        del os.environ["PROXY_KEYS_EXTRA"]
+        _reload(PROXY_KEY="testkey")
+
+
+def test_bad_identities_stop_the_proxy():
+    p = _reload(PROXY_KEY="testkey")
+    for bad in ({"app": "privte"}, {"private/app": "private"}, {"primary": "public"}):
+        try:
+            p.resolve_identities({"identities": bad}, p.TIERS)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"{bad} must be rejected")
+    assert p.resolve_identities({}, None) == {}
+
+
+def test_overruled_prefix_is_reported_by_name_only():
+    import contextlib, io
+    p = _reload(PROXY_KEY="testkey")
+    p.IDENTITIES = {"app": "private", "same": "public"}
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        p.warn_overruled_prefixes({"k-1": "public/app", "k-2": "public/same", "k-3": "app"})
+    assert out.getvalue().count("⚠️") == 1 and "public/app" in out.getvalue()
+    assert "k-1" not in out.getvalue()
+    _reload(PROXY_KEY="testkey")
+
+
 def test_public_key_gets_403_and_row_carries_tier():
     import asyncio
     from fastapi import HTTPException

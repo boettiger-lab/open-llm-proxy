@@ -78,8 +78,12 @@ The proxy keeps curated model lists in `config.json`, one per tier: public apps,
 }
 ```
 
-- **How a key gets its tier.** Each client key (see [Client keys](#client-keys)) carries its tier as a prefix in the keys file: `public/tpl:<key>` or `private/tpl-internal:<key>`.
-  - A key with no prefix is `public` (`default_key_tier`).
+- **How an app gets its tier (#266).** A client key (see [Client keys](#client-keys)) only proves the caller's name. The top-level `identities` map in `config.json` gives that name its tier: `"identities": {"tpl-internal": "private"}`.
+  - To move an app to another tier, edit its line and restart the proxy. Its key stays the same.
+  - List an app under a private tier only if it is behind a login. The proxy cannot check this, so check it when reviewing the edit.
+  - An entry applies to every key with that name, in every deployment that uses this `config.json`, so a name must mean the same app everywhere. An entry that names an unknown tier stops the proxy at startup.
+  - A name that is not listed keeps the older form, a prefix in the keys file: `public/tpl:<key>` or `private/tpl-internal:<key>`. If both are set, `identities` wins, and the proxy logs a warning when they differ.
+  - A key with neither is `public` (`default_key_tier`).
   - The legacy shared `PROXY_KEY` was retired on 2026-11-27 (#204): the NRP deployments no longer set it. A deployment that still sets it gives it `primary_key_tier`.
 - **Requests.** A model outside the caller's tier gets a **403** that lists what the tier offers, and is logged with `provider: "disallowed"` and `tier`.
 - **Request size limits (#164).** A tier's `limits` cap `body_bytes` (the request body), `input_chars` (text in `messages`, as logged; audio does not count), `messages` and `tools`. A tier inherits its parents' limits and can override each one; a limit no tier sets is not enforced. The body is checked before it is parsed, from `Content-Length` or, without one, while it is read. A request over a limit gets a **413** that names the limit and the tier, and is logged with `provider: "too-large"`. The numbers come from measured traffic (see #164): public 8 MB / 1M characters / 200 messages / 64 tools; private 8 MB / 3M / 400 / 64; benchmark tiers 16 MB / 4M / 1,500 / 64. The body limits leave room for about 3 minutes of voice input, which arrives as base64 WAV in the body.
@@ -95,10 +99,10 @@ The proxy keeps curated model lists in `config.json`, one per tier: public apps,
 - **Adding a model.** To offer a new model to every private app, add one line to `tiers.private.models`. Private does not inherit public, and the benchmark tiers inherit neither.
 - **`provider_overrides`.** A tier can map a provider to another for its own calls, e.g. `{"openrouter": "openrouter-benchmark"}`: the same model ids, billed to a different key. Routing is otherwise by model id alone, so this is the only way for two tiers to reach one id on different keys. It is not inherited through `extends`.
 - **`upstream_timeout_seconds`.** A tier can set its own budget for each upstream call, in place of the deployment's `UPSTREAM_TIMEOUT_SECONDS` (see [No streaming](#no-streaming-by-design)). Both benchmark tiers set 14400 (4 hours, #190) to match glen-benchmark's per-call budget; apps cap their own calls far lower, so they keep the 20-minute default. It is inherited through `extends`, and only `read` changes.
-- **Adding a tier.** Add a block to `tiers`, usually extending an existing one, and give a key the prefix `<tier>/` in the keys file. Add budget limits for it under `budgets` if it needs any; a tier with none has no limit.
+- **Adding a tier.** Add a block to `tiers`, usually extending an existing one, and assign apps to it in `identities`. Add budget limits for it under `budgets` if it needs any; a tier with none has no limit.
 - **Model settings.** The top-level `models` map holds settings for each model id that a client applies: `label`, `temperature`, `top_p`, `seed`, `max_tokens`, `llm_timeout_seconds`, `reasoning_toggle`, `reasoning_default` and `prompt_cache`, with the meanings of glen's `llm_models` fields. `GET /v1/models` returns them as `settings` on each entry. They are defaults for the client, not limits: an app's own `llm_models` entry overrides them, and the proxy enforces nothing from them. Other keys pass through with a startup warning. Limits the proxy does enforce stay on the provider, as below.
 - **One model on two hosts: `qwen4-35b-a3b` and `qwen4-nimbus`.** NRP and DSE both serve Qwen4 35B-A3B under the name `qwen4-35b-a3b`. NRP keeps that name, because it is likely faster and serves many users at once. DSE's copy is `qwen4-nimbus`, through the DSE group's `model_aliases`, so a user can pick DSE explicitly and get DSE only. Without the alias, discovery logs a clash and sends both to NRP.
-- **The `dse` tier: no outside provider.** For an app that wants no model hosted outside DSE: `qwen4-nimbus` (default), `qwen3.8` and `deepseek-nimbus`, plus whatever else a DSE host serves (`auto`). It has no NRP or OpenRouter model, so no fallback can leave DSE. Its transcription model, `parakeet`, runs on the lab's own whisper-cirrus. Limits and budgets match public. Give an app's key the prefix `dse/`. The wyoming app's key, `dse/wyoming`, uses it.
+- **The `dse` tier: no outside provider.** For an app that wants no model hosted outside DSE: `qwen4-nimbus` (default), `qwen3.8` and `deepseek-nimbus`, plus whatever else a DSE host serves (`auto`). It has no NRP or OpenRouter model, so no fallback can leave DSE. Its transcription model, `parakeet`, runs on the lab's own whisper-cirrus. Limits and budgets match public. Assign an app to it in `identities`. The wyoming app's key, `dse/wyoming`, uses it.
 - **`bosl-public` and `bosl-private`.** The BOSL High Seas apps' tiers. `bosl-public` extends `public` and is used by the open app's key, `bosl-public/bosl-high-seas`; `bosl-private` extends `private` and is used by the signed-in app's key, `bosl-private/bosl-high-seas-private`. Each has its parent's list, limits and transcription model, and budgets at its parent's numbers. `bosl-public` also has its parent's default; `bosl-private` defaults to Ergo 1.0 Nitro (`amazon/ergo-1.0:nitro`), which is on the private list. Models meant only for BOSL go in the tier's own `models`. The public one follows the public rules: no model on the main `OPENROUTER_KEY`.
 - **The benchmark tiers (#175).** glen-benchmark runs free and paid models on separate keys, so a run's spend is always deliberate and attributable.
   - `benchmark-free` holds only NRP and DSE models, including the NRP judges. The `benchmark-free/glen-benchmark` key uses it.
@@ -301,7 +305,7 @@ Keys live in a separate Secret, one `name:key` per line:
 # issue a key: append a line and re-apply
 NEW=$(python3 -c "import secrets; print(secrets.token_urlsafe(32))")
 kubectl -n biodiversity get secret open-llm-proxy-client-keys -o jsonpath='{.data.keys}' | base64 -d > /tmp/keys 2>/dev/null || : > /tmp/keys
-echo "public/tpl:$NEW" >> /tmp/keys      # tier/name:key
+echo "tpl:$NEW" >> /tmp/keys      # name:key; the tier is set in config.json `identities`
 kubectl -n biodiversity create secret generic open-llm-proxy-client-keys \
   --from-file=keys=/tmp/keys --dry-run=client -o yaml | kubectl apply -f -
 shred -u /tmp/keys
@@ -309,7 +313,8 @@ shred -u /tmp/keys
 
 - **Revoking a key:** delete its line and re-apply the same way. The Secret is mounted as a file, and kubelet refreshes it in place, usually within a minute. The proxy re-reads the file when it changes, so no restart is needed.
 - **Unknown or revoked keys:** both get the same 401.
-- **Key names:** letters, digits, `.`, `_` and `-`. The optional `tier/` prefix sets the model tier.
+- **Key names:** letters, digits, `.`, `_` and `-`. An optional `tier/` prefix sets the model tier of a name that `identities` does not list.
+- **One key per app (#266):** the value can be the token the app already sends to geo-query, so the app needs no second key. Anyone who gets that key then has both the app's LLM access and its MCP access.
 - **Older forms:** `PROXY_KEY` (logged as `primary`; no longer set on NRP, #204) and `PROXY_KEYS_EXTRA` still work, as comma-separated `name:key` entries or bare keys. A bare key is logged as `unnamed-<hash prefix>`. Both need a restart to change.
 
 The app's nginx forwards the visitor's address as `X-Real-IP`, and the proxy logs it as `client_ip`. By default it is a salted hash (`CLIENT_IP_LOG=hash`, salt from the `client-ip-salt` key of `open-llm-proxy-secrets`), which is enough to count and block one visitor without storing the address itself. With no salt set, nothing is logged. Set `CLIENT_IP_LOG=raw` to log the address itself, or `off` to log nothing.
