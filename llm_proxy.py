@@ -533,6 +533,7 @@ def client_keys() -> dict:
     keys = parse_client_keys(PROXY_KEY, os.getenv("PROXY_KEYS_EXTRA", ""), text)
     if _client_keys["mtime"] is not None or mtime is not None:
         print(f"🔑 Client keys loaded: {len(keys)} ({', '.join(sorted(set(keys.values())))})")
+        warn_overruled_prefixes(keys)
     _client_keys.update(mtime=mtime, keys=keys)
     return keys
 
@@ -540,8 +541,9 @@ def client_keys() -> dict:
 def key_identity(authorization):
     """(name, tier) of the client key in an `Authorization: Bearer` header, or None.
 
-    The tier comes from the key's `tier/` prefix in the keys file. Without one,
-    the legacy shared key gets `primary_key_tier` and any other key gets
+    The key proves the name; config `identities` gives that name its tier (#266).
+    A name not listed there keeps the tier in its key's `tier/` prefix. Without
+    either, the legacy shared key gets `primary_key_tier` and any other key gets
     `default_key_tier`, which is "public": an unmarked key never gets more
     than the public list."""
     if not authorization:
@@ -551,6 +553,7 @@ def key_identity(authorization):
     if not raw:
         return None
     tier, _, name = raw.rpartition("/")
+    tier = IDENTITIES.get(name) or tier
     if not tier:
         tier = PRIMARY_KEY_TIER if name == "primary" else DEFAULT_KEY_TIER
     return name, tier
@@ -962,6 +965,35 @@ DEFAULT_KEY_TIER = config.get("default_key_tier", "public")
 # its own key (#162). It stays "private" for that migration only, so private
 # apps keep working; set it to "public" (or revoke the key) once they have moved.
 PRIMARY_KEY_TIER = config.get("primary_key_tier", "private")
+
+
+def resolve_identities(cfg: dict, tiers) -> dict:
+    """Map of client key name -> tier, from config `identities` (#266).
+
+    An entry overrides the `tier/` prefix of every key with that name, so an app
+    changes tier here with no change to its key. A bad entry stops the proxy at
+    startup, since ignoring it would leave the app on another tier unnoticed."""
+    out = dict(cfg.get("identities") or {})
+    for name, tier in out.items():
+        if "/" in name or not _KEY_NAME_RE.match(name):
+            raise ValueError(f"identities: {name!r} is not a key name (no tier/ prefix here)")
+        if name == "primary":
+            raise ValueError("identities: the shared PROXY_KEY's tier is `primary_key_tier`")
+        if tier not in (tiers or {}):
+            raise ValueError(f"identities.{name} names unknown tier {tier!r}")
+    return out
+
+
+IDENTITIES = resolve_identities(config, TIERS)
+
+
+def warn_overruled_prefixes(keys: dict) -> None:
+    """Report keys whose `tier/` prefix differs from their identity's tier."""
+    for raw in sorted(set(keys.values())):
+        prefix, _, name = raw.rpartition("/")
+        tier = IDENTITIES.get(name)
+        if tier and prefix and prefix != tier:
+            print(f"⚠️  Key {raw!r} runs as {tier!r}: `identities` overrides its prefix")
 
 
 # Per-model client settings. The top-level `models` map holds, per model id, the
@@ -1461,6 +1493,8 @@ else:
         + (f" + all of {', '.join(v['auto'])}" if v["auto"] else "")
         + f", default {v['default_model']})" for t, v in TIERS.items())
         + f". Unmarked keys: {DEFAULT_KEY_TIER}; shared PROXY_KEY: {PRIMARY_KEY_TIER}")
+    if IDENTITIES:
+        print("✓ Identities: " + ", ".join(f"{n} ({t})" for n, t in IDENTITIES.items()))
     _listed = {m for v in TIERS.values() for m in v["models"]}
     _listed |= {m for v in TIERS.values() for a in v["auto"] for m in PROVIDERS[a]["models"]}
     _stray = sorted(set(MODEL_SETTINGS) - _listed)
