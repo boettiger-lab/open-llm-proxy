@@ -9,6 +9,11 @@ See [Releases](README.md#releases) for how a release is cut.
 ## [Unreleased]
 
 ### Added
+- **Reasoning levels for NRP `glm-5`, `minimax-m2` and `gpt-oss` (#214).** `glm-5` lists low, high
+  and max, and `minimax-m2` low, medium, high and max; both default to max, which sends nothing, so
+  a request with no level is unchanged. `gpt-oss` lists low, medium and high, and now gets `medium`
+  when a client sends no reasoning field. `glm-5` loses its on/off toggle, which did nothing: NRP
+  documents the model as always thinking, and it still reasoned with `enable_thinking: false`.
 - **An `identities` map in `config.json` sets an app's tier by name (#266).** The key only proves
   which app is calling, so moving an app to another tier is a config edit and a restart, with the
   same key. It lists the 29 names in the `biodiversity` keys file, each on the tier its prefix already

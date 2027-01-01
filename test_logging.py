@@ -995,17 +995,16 @@ def test_nrp_thinking_dialects_match_probed_behavior():
     for model in ["kimi", "deepseek-v4-flash"]:
         assert thinking[model] == "thinking"
     # Honors `enable_thinking`.
-    for model in ["qwen3", "qwen3-small", "qwen3-4bit", "glm-5", "gemma"]:
+    for model in ["qwen3", "qwen3-small", "qwen3-4bit", "gemma"]:
         assert thinking[model] == "enable_thinking"
     # Emits no reasoning at any setting, so nothing to toggle. `gemma-small-e4b`
     # keeps its inert entry (harmless, predates the probe); the rest stay absent
     # so the client flag is dropped loudly rather than sent as a no-op kwarg.
     for model in ["gemma-small", "gemma4-small", "gemma4-12b"]:
         assert model not in thinking
-    # Reasoning is unconditional — neither dialect suppresses it. gpt-oss instead
-    # takes an OpenAI-style `reasoning_effort` *level*, which this boolean map
-    # cannot express; minimax-m2 exposes no off switch at all.
-    for model in ["gpt-oss", "minimax-m2"]:
+    # Reasoning is unconditional: neither dialect suppresses it. These take a
+    # `reasoning_effort` level instead, listed in `reasoning_levels` (#214).
+    for model in ["gpt-oss", "minimax-m2", "glm-5"]:
         assert model not in thinking
     # Embedding model — not a chat endpoint.
     assert "qwen3-embedding" not in thinking
@@ -2731,7 +2730,8 @@ def test_shipped_reasoning_levels():
     # Set once for the dse group, so every DSE host carries them.
     assert with_levels == {(h, m) for h in ("nimbus", "nimbus2", "nimbus3", "gemma4-nimbus")
                            for m in ("inkling-2-mini", "glm-5.3-flash")} | {
-        ("nrp", m) for m in ("deepseek-v4-flash", "qwen3-small", "qwen3", "qwen4-35b-a3b")} | {
+        ("nrp", m) for m in ("deepseek-v4-flash", "qwen3-small", "qwen3", "qwen4-35b-a3b",
+                             "glm-5", "minimax-m2", "gpt-oss")} | {
         ("openrouter", "~deepseek/deepseek-flash-latest"), ("openrouter", "~deepseek/deepseek-flash-latest:nitro"),
         ("openrouter-public", "deepseek-or")}
     ink = p.PROVIDERS["nimbus3"]["reasoning_levels"]["inkling-2-mini"]
@@ -2745,7 +2745,8 @@ def test_shipped_reasoning_levels():
         == {"inkling-2-mini": "medium", "glm-5.3-flash": "max", "deepseek-v4-flash": "low",
            "deepseek-nimbus": "low", "muse-glimmer-1.5": "high",
            "qwen3-small": "max", "qwen3": "max", "deepseek-or": "low",
-           "~deepseek/deepseek-flash-latest": "low", "~deepseek/deepseek-flash-latest:nitro": "low"}
+           "~deepseek/deepseek-flash-latest": "low", "~deepseek/deepseek-flash-latest:nitro": "low",
+           "glm-5": "max", "minimax-m2": "max", "gpt-oss": "medium"}
     _served(p, nimbus3={"inkling-2-mini"}, nimbus={"glm-5.3-flash"})
     for tier in ("public", "benchmark-free"):
         lst = {m["id"]: m.get("settings", {}) for m in p.tier_model_list(tier)}
@@ -2861,6 +2862,27 @@ def test_models_list_advertises_levels_from_the_table():
     assert q["reasoning_levels"] == ["none", "high"]
     assert "reasoning_level" not in q and "reasoning_toggle" not in q
     assert "reasoning_levels" not in lst["glm-5"].get("settings", {})
+
+
+def test_shipped_levels_for_nrp_models_that_always_think():
+    """glm-5, minimax-m2 and gpt-oss can't stop thinking, so they list no `none`
+    and no toggle, and a request with no level reaches the two whose default is
+    `max` unchanged."""
+    p = _reload(PROXY_KEY="testkey")
+    p.PROVIDERS["nrp"] = dict(p.PROVIDERS["nrp"], api_key="k")
+    lst = {m["id"]: m["settings"] for m in p.tier_model_list("benchmark-free")}
+    for model, levels, default in (("glm-5", ["low", "high", "max"], "max"),
+                                   ("minimax-m2", ["low", "medium", "high", "max"], "max"),
+                                   ("gpt-oss", ["low", "medium", "high"], "medium")):
+        assert lst[model]["reasoning_levels"] == levels
+        assert lst[model]["reasoning_level"] == default
+        assert "reasoning_toggle" not in lst[model]
+        posts, client = _capture_upstream(p)
+        _chat(p, client, model=model)
+        _chat(p, client, model=model, reasoning_level="low")
+        assert posts[0][1].get("reasoning_effort") == (None if default == "max" else default)
+        assert posts[1][1]["reasoning_effort"] == "low"
+        assert all("chat_template_kwargs" not in body for _, body in posts)
 
 
 def test_no_public_api_schema():
@@ -3237,15 +3259,15 @@ def test_model_settings_in_models_list():
     """The top-level `models` map reaches GET /v1/models as `settings` on each
     entry; models without settings carry none; unknown keys pass through."""
     p = importlib.reload(llm_proxy)
-    p.TIERS = p.resolve_tiers({"tiers": {"public": {"models": ["glm-5", "qwen3"]}}})
+    p.TIERS = p.resolve_tiers({"tiers": {"public": {"models": ["gemma", "qwen3"]}}})
     p.MODEL_SETTINGS = p.resolve_model_settings({"models": {
-        "glm-5": {"label": "GLM", "max_tokens": 16384, "reasoning_toggle": True},
+        "gemma": {"label": "Gemma", "max_tokens": 16384, "reasoning_toggle": True},
         "qwen3": {"label": "Qwen3", "future_knob": 1},
         "kimi": "not an object"}})
     assert "kimi" not in p.MODEL_SETTINGS
     listed = {m["id"]: m for m in p.tier_model_list("public")}
-    assert listed["glm-5"]["settings"] == {
-        "label": "GLM", "max_tokens": 16384, "reasoning_toggle": True}
+    assert listed["gemma"]["settings"] == {
+        "label": "Gemma", "max_tokens": 16384, "reasoning_toggle": True}
     assert listed["qwen3"]["settings"]["future_knob"] == 1
     p.MODEL_SETTINGS = {}
     # with no hand settings, only the toggle derived from thinking_models is left
@@ -3732,9 +3754,9 @@ def test_models_list_derives_reasoning_toggle_from_thinking_models():
     _served(p, nimbus={"qwen4-nimbus"}, nimbus3={"inkling-2-mini"},
             nimbus2={"deepseek-nimbus"})
     lst = {m["id"]: m for m in p.tier_model_list("benchmark-free")}
-    for mid in ("glm-5", "gemma", "deepseek-nimbus", "qwen4-nimbus"):
+    for mid in ("gemma", "deepseek-nimbus", "qwen4-nimbus"):
         assert lst[mid]["settings"]["reasoning_toggle"] is True, mid
-    for mid in ("minimax-m2", "inkling-2-mini"):                 # no thinking switch
+    for mid in ("glm-5", "minimax-m2", "inkling-2-mini"):                 # no thinking switch
         assert "reasoning_toggle" not in lst[mid].get("settings", {}), mid
     # a thinking switch, but levels: no toggle
     assert "reasoning_toggle" not in lst["deepseek-v4-flash"]["settings"]
@@ -3743,9 +3765,9 @@ def test_models_list_derives_reasoning_toggle_from_thinking_models():
     # none is written by hand: the models map is not the source
     assert not [m for m, s in p.MODEL_SETTINGS.items() if "reasoning_toggle" in s]
     # a hand-set false hides it
-    p.MODEL_SETTINGS["glm-5"] = dict(p.MODEL_SETTINGS["glm-5"], reasoning_toggle=False)
-    glm = next(m for m in p.tier_model_list("benchmark-free") if m["id"] == "glm-5")
-    assert glm["settings"]["reasoning_toggle"] is False
+    p.MODEL_SETTINGS["gemma"] = dict(p.MODEL_SETTINGS["gemma"], reasoning_toggle=False)
+    gemma = next(m for m in p.tier_model_list("benchmark-free") if m["id"] == "gemma")
+    assert gemma["settings"]["reasoning_toggle"] is False
     # a model with levels gets the selector, not the toggle
     p = _with_levels(p)
     q = next(m for m in p.tier_model_list("benchmark-free") if m["id"] == "qwen3")["settings"]
