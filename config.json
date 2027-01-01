@@ -11,7 +11,6 @@
         "qwen3": "enable_thinking",
         "qwen3-small": "enable_thinking",
         "qwen3-4bit": "enable_thinking",
-        "glm-5": "enable_thinking",
         "gemma": "enable_thinking",
         "gemma-small-e4b": "enable_thinking",
         "qwen4-35b-a3b": "enable_thinking"
@@ -40,6 +39,22 @@
           "low": { "reasoning_effort": "low" },
           "high": { "reasoning_effort": "high" },
           "max": { "reasoning_effort": "xhigh" }
+        },
+        "glm-5": {
+          "low": { "reasoning_effort": "low" },
+          "high": { "reasoning_effort": "high" },
+          "max": { "server_default": true }
+        },
+        "minimax-m2": {
+          "low": { "reasoning_effort": "low" },
+          "medium": { "reasoning_effort": "medium" },
+          "high": { "reasoning_effort": "high" },
+          "max": { "server_default": true }
+        },
+        "gpt-oss": {
+          "low": { "reasoning_effort": "low" },
+          "medium": { "reasoning_effort": "medium" },
+          "high": { "reasoning_effort": "high" }
         }
       },
       "model_prefixes": []
@@ -296,12 +311,12 @@
   },
   "models": {
     "deepseek-v4-flash": { "label": "deepseek-v4-flash (NRP)", "context_length": 1048576, "reasoning_level": "low" },
-    "glm-5": { "label": "glm-5 (NRP)", "context_length": 1048576 },
+    "glm-5": { "label": "glm-5 (NRP)", "context_length": 1048576, "reasoning_level": "max" },
     "kimi": { "label": "kimi (NRP)", "context_length": 131072 },
     "qwen3": { "label": "qwen3 (NRP)", "context_length": 1000000, "reasoning_level": "max" },
     "qwen3-small": { "label": "qwen3-small (NRP)", "context_length": 1000000, "reasoning_level": "max" },
-    "gpt-oss": { "label": "gpt-oss (NRP)" },
-    "minimax-m2": { "label": "minimax-m2 (NRP)", "context_length": 1048576 },
+    "gpt-oss": { "label": "gpt-oss (NRP)", "reasoning_level": "medium" },
+    "minimax-m2": { "label": "minimax-m2 (NRP)", "context_length": 1048576, "reasoning_level": "max" },
     "gemma": { "label": "gemma (NRP)", "context_length": 262144 },
     "gemma-small": { "label": "gemma-small (NRP)", "context_length": 262144 },
     "qwen4-35b-a3b": { "label": "qwen4-35b-a3b (NRP)" },
