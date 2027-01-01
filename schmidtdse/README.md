@@ -27,7 +27,7 @@ so the logs stay apart.
 | | `biodiversity` (root manifests) | `schmidtdse` (this directory) |
 |---|---|---|
 | Service | `open-llm-proxy.biodiversity.svc.cluster.local:8002` | `open-llm-proxy.schmidtdse.svc.cluster.local:8002` |
-| Client keys | every key | the `schmidtdse` apps' keys only |
+| Client keys | every key | one shared key per tier, plus the signed-in apps' own keys |
 | OpenRouter key | lab key | its own key (`SCHMIDTDSE_OPENROUTER_KEY`), billed and capped separately |
 | Budget counters | own redis | own redis, so the daily totals are counted separately |
 | Replicas | 3 | 2 |
@@ -79,9 +79,22 @@ kubectl -n schmidtdse rollout status deploy/open-llm-proxy
 `kubectl apply -k` cannot be used, because the overlay reads files outside its
 own directory.
 
-Re-run `make-secrets.sh --apply` after issuing or revoking a `schmidtdse` app's
-key in `biodiversity`. The proxy re-reads the mounted key file within about a
-minute, with no restart.
+### Client keys
+
+An app uses either a key of its own or the shared key for its tier:
+
+- **Shared keys** are in `open-llm-proxy-namespace-keys`, one per tier (`public`,
+  `private`, `bosl-private`). The logs show `schmidtdse` as their `key_name`.
+- **App keys** are the tokens the signed-in apps already send to geo-query, from
+  `duckdb-mcp-tokens` (#266). `APP_KEYS` in `make-secrets.sh` lists the apps, and
+  `identities` in `config.json` sets their tiers. The logs show the app's name as
+  `key_name`, and the app has its own budget. To use it, an app's Deployment takes
+  `PROXY_KEY` from `duckdb-mcp-tokens`, key `<app>`, in place of the shared key.
+
+Re-run `make-secrets.sh --apply` after changing a shared key or `APP_KEYS`, or after
+rotating a listed app's geo-query token; the proxy refuses a rotated token until
+then. It re-reads the mounted key file within a few minutes, with no restart. A tier
+change in `identities` does need a restart.
 
 ## Pointing an app at it
 

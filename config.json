@@ -375,7 +375,7 @@
     "wetlands-v2": "public",
     "wyoming-public-demo": "public",
     "cacao-internal": "private",
-    "coasts": "private",
+    "coasts": "bosl-private",
     "tpl-internal": "private",
     "wallacea-internal": "private",
     "wyoming": "dse",

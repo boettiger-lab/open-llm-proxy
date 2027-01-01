@@ -9,6 +9,10 @@ See [Releases](README.md#releases) for how a release is cut.
 ## [Unreleased]
 
 ### Added
+- **Signed-in `schmidtdse` apps can use their own key (#266).** `schmidtdse/make-secrets.sh` also
+  issues the geo-query tokens of bosl-high-seas-private, cacao-internal, coasts, tpl-internal and
+  wallacea-internal as client keys, so the logs and budgets show the app and not the namespace. The
+  shared keys for each tier are unchanged.
 - **Reasoning levels for NRP `glm-5`, `minimax-m2` and `gpt-oss` (#214).** `glm-5` lists low, high
   and max, and `minimax-m2` low, medium, high and max; both default to max, which sends nothing, so
   a request with no level is unchanged. `gpt-oss` lists low, medium and high, and now gets `medium`
@@ -30,6 +34,9 @@ See [Releases](README.md#releases) for how a release is cut.
   CronJob manifests against a bucket on disk.
 
 ### Changed
+- **`coasts` is on `bosl-private` in `identities` (#266).** That is the tier it already runs on in
+  `schmidtdse` through the shared key. The entry said `private`, which would have billed it apart
+  from BOSL once BOSL has its own OpenRouter key.
 - **Pod logs no longer show chat text (#269).** The proxy prints only metadata for each call: app,
   key name, tier, model, sizes, tokens, latency and error status. Questions, answers, tool calls and
   results, and upstream error bodies go only to the log bucket, whose records are unchanged. A
