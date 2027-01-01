@@ -30,7 +30,7 @@ Clients send standard `/v1/chat/completions` requests with their own client key 
 
 1. Authenticates the client against its key list (see [Client keys](#client-keys))
 2. Routes to the correct provider based on model name
-3. Logs the request and response to stdout and buffers for S3
+3. Logs the request and response to S3, and their metadata to stdout
 4. Returns the provider response unmodified
 
 ### Provider routing
@@ -268,7 +268,7 @@ above still apply to those calls.
 
 Every LLM call produces two JSONL log entries (a `request` on arrival and a `response` on completion) linked by `request_id`.
 
-Logs are written to **pod stdout** immediately and flushed to **S3** every 60 seconds (`FLUSH_INTERVAL`) as dated JSONL chunk files, plus a final flush on shutdown so a graceful restart does not drop the buffer. The NRP deployments take the bucket, endpoint and a key scoped to that bucket from the `rustfs-logs-write` Secret in their namespace (`LOG_BUCKET`, `AWS_S3_ENDPOINT_URL`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`). If no S3 credentials are present, logs go to stdout only.
+Request and response metadata goes to **pod stdout** immediately, with no chat text, and the full records are flushed to **S3** every 60 seconds (`FLUSH_INTERVAL`) as dated JSONL chunk files, plus a final flush on shutdown so a graceful restart does not drop the buffer. The NRP deployments take the bucket, endpoint and a key scoped to that bucket from the `rustfs-logs-write` Secret in their namespace (`LOG_BUCKET`, `AWS_S3_ENDPOINT_URL`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`). If no S3 credentials are present, the full records go to stdout instead, chats included.
 
 ```
 logs-<ns>/
@@ -439,7 +439,7 @@ In `deployment.yaml`, set `LOG_BUCKET` to a bucket in your namespace:
   value: "logs-<your-namespace>"
 ```
 
-If you don't have S3 credentials or don't set this, logs still go to pod stdout.
+If you don't have S3 credentials or don't set this, the full logs, chats included, go to pod stdout.
 
 ### 4. Apply manifests
 

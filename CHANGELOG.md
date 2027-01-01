@@ -25,6 +25,10 @@ See [Releases](README.md#releases) for how a release is cut.
   CronJob manifests against a bucket on disk.
 
 ### Changed
+- **Pod logs no longer show chat text (#269).** The proxy prints only metadata for each call: app,
+  key name, tier, model, sizes, tokens, latency and error status. Questions, answers, tool calls and
+  results, and upstream error bodies go only to the log bucket, whose records are unchanged. A
+  deployment with no S3 credentials still prints full records, since stdout is then its only log.
 - **Every OpenRouter call requires zero data retention.** It also skips OpenAI, Google
   and Azure, which may keep prompts for abuse review. The proxy sends both rules on all three OpenRouter
   routes, set by a provider's new `routing` field, and a client cannot turn them off.
