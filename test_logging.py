@@ -2196,6 +2196,20 @@ def test_identity_sets_the_tier_and_moving_it_keeps_the_key():
         _reload(PROXY_KEY="testkey")
 
 
+def test_shipped_identities_leave_the_shared_schmidtdse_keys_alone():
+    """One name on keys of three tiers: an entry would merge them (#266)."""
+    os.environ["PROXY_KEYS_EXTRA"] = ",".join(
+        f"{t}/schmidtdse:k-{t}" for t in ("public", "private", "bosl-private"))
+    try:
+        p = _reload(PROXY_KEY="testkey")
+        for t in ("public", "private", "bosl-private"):
+            assert p.key_identity(f"Bearer k-{t}") == ("schmidtdse", t)
+        assert p.IDENTITIES["wyoming"] == "dse"
+    finally:
+        del os.environ["PROXY_KEYS_EXTRA"]
+        _reload(PROXY_KEY="testkey")
+
+
 def test_bad_identities_stop_the_proxy():
     p = _reload(PROXY_KEY="testkey")
     for bad in ({"app": "privte"}, {"private/app": "private"}, {"primary": "public"}):
