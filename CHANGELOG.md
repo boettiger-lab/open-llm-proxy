@@ -34,6 +34,8 @@ See [Releases](README.md#releases) for how a release is cut.
   CronJob manifests against a bucket on disk.
 
 ### Changed
+- **`schmidtdse/README.md` no longer describes a weekly reset.** The namespace is on NRP's exception
+  list, and the job that recreated its Deployments was removed on 2026-12-28.
 - **`coasts` is on `bosl-private` in `identities` (#266).** That is the tier it already runs on in
   `schmidtdse` through the shared key. The entry said `private`, which would have billed it apart
   from BOSL once BOSL has its own OpenRouter key.
