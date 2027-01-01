@@ -2297,11 +2297,11 @@ def test_public_key_gets_403_and_row_carries_tier():
 
 def test_models_endpoint_returns_the_callers_tier_list():
     import asyncio
-    os.environ["PROXY_KEYS_EXTRA"] = "public/tpl:k-tpl,private/coasts:k-coasts"
+    os.environ["PROXY_KEYS_EXTRA"] = "public/tpl:k-tpl,private/tpl-internal:k-tpl-internal"
     try:
         p = _reload(PROXY_KEY="testkey")
         pub = asyncio.run(p.list_models(authorization="Bearer k-tpl"))
-        prv = asyncio.run(p.list_models(authorization="Bearer k-coasts"))
+        prv = asyncio.run(p.list_models(authorization="Bearer k-tpl-internal"))
         assert pub["tier"] == "public" and prv["tier"] == "private"
         assert pub["default_model"] == "deepseek-v4-flash"
         assert [m["id"] for m in pub["data"]][0] == "deepseek-v4-flash"
@@ -2883,6 +2883,19 @@ def test_shipped_levels_for_nrp_models_that_always_think():
         assert posts[0][1].get("reasoning_effort") == (None if default == "max" else default)
         assert posts[1][1]["reasoning_effort"] == "low"
         assert all("chat_template_kwargs" not in body for _, body in posts)
+
+
+def test_schmidtdse_app_keys_have_a_signed_in_tier():
+    """Every app whose own token make-secrets.sh issues is in `identities`, on a
+    private-side tier; the BOSL apps are on BOSL's billing tier (#266)."""
+    import re
+    p = _reload(PROXY_KEY="testkey")
+    script = open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                               "schmidtdse", "make-secrets.sh")).read()
+    apps = re.search(r'^APP_KEYS="([^"]+)"', script, re.M).group(1).split()
+    assert {a: p.IDENTITIES[a] for a in apps} == {
+        "bosl-high-seas-private": "bosl-private", "coasts": "bosl-private",
+        "cacao-internal": "private", "tpl-internal": "private", "wallacea-internal": "private"}
 
 
 def test_no_public_api_schema():

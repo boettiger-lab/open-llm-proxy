@@ -9,14 +9,21 @@
 # OpenRouter: schmidtdse has its own OpenRouter key, so its spend is billed and
 # capped apart from biodiversity's. It comes from SCHMIDTDSE_OPENROUTER_KEY.
 #
-# Client keys: one per tier for the whole namespace, not one per app. Every
-# pod in a namespace can read every Secret in it, so per-app keys never kept
-# apps apart. They live in schmidtdse/open-llm-proxy-namespace-keys, one entry
-# per tier, named for the tier (`public`, `private`, `bosl-private`); each is
-# issued as `<tier>/schmidtdse`. An app gets a private-side key only if it sits
-# behind a login. Each app's nginx sends `X-Glen-App`, which the proxy logs as
-# `app`.
+# Client keys, two kinds:
+# - Namespace keys: one per tier, shared by the apps that have no key of their
+#   own. They live in schmidtdse/open-llm-proxy-namespace-keys, one entry per
+#   tier, named for the tier (`public`, `private`, `bosl-private`); each is
+#   issued as `<tier>/schmidtdse`. An app gets a private-side key only if it sits
+#   behind a login. Each app's nginx sends `X-Glen-App`, logged as `app`.
+# - App keys (#266): the apps in APP_KEYS also get in with the token they already
+#   send to geo-query, from schmidtdse/duckdb-mcp-tokens. The proxy then logs the
+#   app's own name as `key_name`. Its tier comes from `identities` in config.json.
+#   This attributes calls; it does not keep apps apart, since every pod in a
+#   namespace can read every Secret in it.
 set -euo pipefail
+
+APP_KEYS="bosl-high-seas-private cacao-internal coasts tpl-internal wallacea-internal"
+CONFIG="$(dirname "$0")/../config.json"
 
 SRC=biodiversity
 DST=schmidtdse
@@ -62,7 +69,7 @@ for k in client-ip-salt redis-password; do
 done
 
 # 4. Client keys: every tier key in the namespace Secret, named <tier>/schmidtdse
-#    so key_name in the logs shows namespace and tier.
+#    so key_name in the logs shows namespace and tier, then each app's own token.
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 kubectl -n "$DST" get secret open-llm-proxy-namespace-keys -o json \
   | python3 -c 'import json,sys,base64
@@ -71,6 +78,18 @@ for tier in sorted(d):
     v=base64.b64decode(d[tier]).decode().strip()
     assert len(v)>=32 and ":" not in v and "\n" not in v, tier
     print(f"{tier}/schmidtdse:{v}")' > "$tmp/keys"
+kubectl -n "$DST" get secret duckdb-mcp-tokens -o json \
+  | python3 -c 'import json,sys,base64
+d=json.load(sys.stdin)["data"]
+tiers=json.load(open(sys.argv[1]))["identities"]
+taken={l.rstrip("\n").split(":",1)[1] for l in open(sys.argv[2])}
+for app in sys.argv[3:]:
+    v=base64.b64decode(d[app]).decode().strip()
+    assert len(v)>=32 and ":" not in v and "\n" not in v, app
+    assert v not in taken, f"{app} shares its token with another key"
+    taken.add(v)
+    print(f"{tiers[app]}/{app}:{v}")' "$CONFIG" "$tmp/keys" $APP_KEYS > "$tmp/app-keys"
+cat "$tmp/app-keys" >> "$tmp/keys"
 cut -d: -f1 "$tmp/keys" | sed 's/^/client key: /'
 
 kubectl -n "$DST" create secret generic open-llm-proxy-client-keys \
