@@ -49,7 +49,7 @@ Logs land in three tiers by age (see [LOGGING.md](LOGGING.md) for the full spec)
 
 - **Today**: raw JSONL at `s3://logs-open-llm-proxy/YYYY-MM-DD/*.jsonl` (sub-minute freshness)
 - **Historical**: Parquet at `s3://logs-open-llm-proxy/consolidated/**/*.parquet` — daily files roll up into monthly files on day 2 of the following month
-- **kubectl**: `kubectl -n biodiversity logs deployment/open-llm-proxy -f` for live tail of the last few seconds before the next S3 flush
+- **kubectl**: `kubectl -n biodiversity logs deployment/open-llm-proxy -f` for a live tail of metadata (app, model, tokens, latency, error status). It has no chat text; that reaches S3 at the next flush, within about a minute
 
 **Default workflow: sync once, then query locally.** The bucket is private, but `rclone` is already configured with the `nrp` remote. Running `./sync-logs.sh` pulls the whole bucket (~a few MiB, ~1s) to `/tmp/open-llm-proxy-logs/`. Subsequent DuckDB queries read local files — no `CREATE SECRET`, no credential expansion in chat, no S3 round-trip per query. Re-run `./sync-logs.sh` any time you need fresher data; it only transfers what changed.
 

@@ -60,12 +60,23 @@ _REASONING_MAX     = _int_env("LOG_REASONING_MAX", 4000)   # response reasoning_
 _TOOL_RESULT_MAX   = _int_env("LOG_TOOL_RESULT_MAX", 20000)
 _USER_QUESTION_MAX = _int_env("LOG_USER_QUESTION_MAX", 4000)
 
-# Per-field cap for the *stdout* (kubectl) copy only — keeps pod logs readable
-# and bounds I/O while the full record still goes to S3. The full prompt
-# (`messages`, full mode) is dropped from stdout entirely (message_count covers
-# it). Stdout falls back to the full record only when S3 is disabled (then
-# stdout is the sole sink). See LOGGING.md.
+# The *stdout* (kubectl) copy carries only these fields, each string capped, so
+# that reading pod logs does not show anyone's chats (#269). It is an allow-list:
+# a new log field stays out of stdout until it is added here. Never add one that
+# holds text from a user, a model or a tool. The full record goes to S3. Stdout
+# falls back to it only when S3 is disabled (then stdout is the sole sink).
+# See LOGGING.md.
 _STDOUT_MAX_FIELD = _int_env("LOG_STDOUT_MAX_FIELD", 200)
+_STDOUT_FIELDS = frozenset((
+    "timestamp", "type", "request_id", "session_id", "client", "key_name", "tier",
+    "app", "origin", "provider", "model", "upstream_provider", "upstream_model",
+    "message_count", "tools_count", "request_bytes", "input_chars", "tools_chars",
+    "enable_thinking", "reasoning_effort", "reasoning_level",
+    "reasoning_level_applied", "reasoning_level_source", "latency_ms",
+    "has_content", "has_tool_calls", "has_reasoning_content",
+    "tool_call_dialect_repaired", "tokens", "error", "upstream_headers",
+    "fallback_from", "fallback_attempts",
+))
 
 # Allow-list of upstream response headers to capture on the error path (#44).
 # These let us distinguish a genuine rate-limit (429 + retry-after/x-ratelimit-*)
@@ -278,12 +289,16 @@ def check_log_balance():
     return window
 
 def _stdout_view(entry: dict) -> dict:
-    """Compact copy of a log entry for kubectl/pod-stdout.
+    """Metadata-only copy of a log entry for kubectl/pod-stdout.
 
-    Bounds every string field to `_STDOUT_MAX_FIELD` and drops the full
-    `messages` array (full mode) — the durable, untruncated record is what gets
-    buffered to S3. When S3 is disabled, callers print the full entry instead.
+    Keeps `_STDOUT_FIELDS`, bounds every string to `_STDOUT_MAX_FIELD`, and
+    reduces an upstream error to its status, because a provider's error body can
+    quote the prompt. The full record is what gets buffered to S3. When S3 is
+    disabled, callers print the full entry instead.
     """
+    def refusal(attempt):
+        # `error` is the response body when there is a status, else our own text.
+        return {k: v for k, v in attempt.items() if k != "error" or not attempt.get("status")}
     def shrink(v):
         if isinstance(v, str) and len(v) > _STDOUT_MAX_FIELD:
             return f"{v[:_STDOUT_MAX_FIELD]}…(+{len(v) - _STDOUT_MAX_FIELD} chars)"
@@ -292,7 +307,15 @@ def _stdout_view(entry: dict) -> dict:
         if isinstance(v, dict):
             return {k: shrink(x) for k, x in v.items()}
         return v
-    return {k: shrink(v) for k, v in entry.items() if k != "messages"}
+    view = {k: v for k, v in entry.items() if k in _STDOUT_FIELDS}
+    status = re.match(r"Provider returned \d+", str(view.get("error") or ""))
+    if status:
+        view["error"] = status.group()
+    if view.get("fallback_from"):
+        view["fallback_from"] = refusal(view["fallback_from"])
+    if view.get("fallback_attempts"):
+        view["fallback_attempts"] = [refusal(a) for a in view["fallback_attempts"]]
+    return {k: shrink(v) for k, v in view.items()}
 
 # Hashes of system prompts already logged in full this process. The system
 # prompt (~22k tokens, identical every turn) dominates message size, so we log

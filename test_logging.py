@@ -261,6 +261,41 @@ def test_stdout_compacted_while_s3_record_stays_full(capsys=None):
     assert "messages" in req and len(req["messages"]) == 2
 
 
+def test_stdout_carries_no_chat_text():
+    """#269: pod logs show metadata only; the S3 record keeps every field."""
+    import io
+    from contextlib import redirect_stdout
+    p = _reload(LOG_CAPTURE_MODE="full")
+    p._S3_ENABLED = True
+    p._log_buffer.clear()
+    msgs = [{"role": "system", "content": "SECRET system"},
+            {"role": "user", "content": "SECRET question"},
+            {"role": "assistant", "content": "", "tool_calls": []},
+            {"role": "tool", "tool_call_id": "c1", "content": "SECRET result"}]
+    answer = {"choices": [{"message": {
+        "content": "SECRET answer", "reasoning_content": "SECRET thought",
+        "tool_calls": [{"function": {"name": "query", "arguments": '{"sql": "SECRET sql"}'}}]}}],
+        "usage": {"prompt_tokens": 7, "completion_tokens": 3}}
+    refused = {"provider": "nrp", "model": "m", "status": 400, "error": "SECRET body", "latency_ms": 1}
+    down = {"provider": "nrp", "model": "m", "status": None, "error": "ConnectError: down", "latency_ms": 1}
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        p.log_request("nrp", "qwen3", msgs, request_id="r1", key_name="tpl", user="u-hash", client_ip="ip-hash")
+        p.log_response("nrp", "qwen3", answer, 10, request_id="r1", key_name="tpl",
+                       fallback_from=refused, fallback_attempts=[refused, down])
+        p.log_response("nrp", "qwen3", {}, 10, request_id="r2",
+                       error="Provider returned 400: cannot parse 'SECRET question'")
+    out = buf.getvalue()
+    assert "SECRET" not in out and "u-hash" not in out and "ip-hash" not in out, out
+    for kept in ('"key_name": "tpl"', '"prompt_tokens": 7', '"has_tool_calls": true',
+                 '"error": "Provider returned 400"', '"status": 400', "ConnectError: down"):
+        assert kept in out, kept
+    full = json.dumps([e for e in p._log_buffer])
+    for text in ("question", "result", "answer", "thought", "sql", "body"):
+        assert f"SECRET {text}" in full, text
+    assert set(p._stdout_view({"new_field": "x", "type": "request"})) == {"type"}
+
+
 def test_stdout_full_when_s3_disabled():
     p = _reload(LOG_CAPTURE_MODE="summary")
     p._S3_ENABLED = False           # stdout is the only sink -> must be complete

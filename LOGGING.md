@@ -4,7 +4,7 @@
 
 Logs are written to two places:
 
-1. **Pod stdout** — available immediately via `kubectl`, lost on pod restart
+1. **Pod stdout** — metadata only, with no chat text; available immediately via `kubectl`, lost on pod restart
 2. **S3 bucket `logs-open-llm-proxy` on rustfs** (`https://rustfs.nrp-nautilus.io`) — flushed every 60 seconds (configurable via `FLUSH_INTERVAL` env var) as JSONL chunk files, persisted indefinitely
 
 The proxy and the consolidation CronJobs reach the bucket with `rustfs-logs-write`, a key
@@ -328,13 +328,18 @@ since the 2026-11-07 network policy.
 
 ### kubectl (live logs / last ~60s before next flush)
 
-Pod stdout is **compacted**: each field is bounded to ~200 chars
-(`LOG_STDOUT_MAX_FIELD`) and the full `messages` array (full mode) is omitted —
-so `kubectl logs` stays readable and isn't flooded by large prompts/responses.
-The **complete, untruncated** record is in S3; use that for anything beyond a
-live glance. (When S3 is disabled, stdout falls back to the full record since
-it's then the only sink.) `origin`/`request_id`/`type` are never shrunk, so the
-grep filters below still work.
+Pod stdout carries **metadata only** (#269): the app, key name, tier, model, route,
+sizes, tokens, latency and error status. It leaves out questions, answers,
+reasoning, tool calls and tool results, and the hashed user and address, so
+someone can debug the proxy from its pod logs without reading anyone's chats. An upstream
+error shows only its status, because a provider's error body can quote the prompt.
+Each string is bounded to ~200 chars (`LOG_STDOUT_MAX_FIELD`).
+
+The **complete** record is in S3, at most one flush later; take the `request_id`
+from stdout and look it up there. The fields printed are an allow-list,
+`_STDOUT_FIELDS` in `llm_proxy.py`, so a new log field stays out until it is added.
+
+⚠️ With S3 disabled, stdout is the only sink and gets the **full record, chats included**.
 
 ```bash
 # Live tail
@@ -345,7 +350,7 @@ kubectl -n biodiversity logs deployment/open-llm-proxy --tail=500
 
 # Filter to a specific app
 kubectl -n biodiversity logs deployment/open-llm-proxy --tail=1000 \
-  | grep '"origin":"https://padus.nrp-nautilus.io"'
+  | grep '"origin": "https://padus.nrp-nautilus.io"'
 ```
 
 ## Is the logging pipeline actually healthy? (#39)
@@ -463,7 +468,7 @@ each distinct system prompt is logged once per worker.
 
 ## Log format
 
-Each LLM call produces two JSON entries on stdout: a `REQUEST` line when the call arrives and a `RESPONSE` line when it completes.
+Each LLM call produces two JSON entries: a `REQUEST` when the call arrives and a `RESPONSE` when it completes. The fields below are the full record in S3; pod stdout shows [only the metadata](#kubectl-live-logs--last-60s-before-next-flush).
 
 ### REQUEST entry
 
