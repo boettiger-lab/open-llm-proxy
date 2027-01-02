@@ -4091,3 +4091,74 @@ def test_muse_glimmer_label_and_default_high():
     _, _, payload = p.build_upstream_call(req, "nimbus3", p.PROVIDERS["nimbus3"],
                                           "muse-glimmer-1.5", level="high")
     assert payload["reasoning_effort"] == "high"
+
+
+def _poll(p, answers):
+    """One discovery poll; `answers` maps provider -> (ids, error)."""
+    import asyncio
+    from unittest.mock import patch
+    async def fetch(cfg, client, context=None, reasoning=None):
+        name = next(n for n, c in p.PROVIDERS.items() if c is cfg)
+        return answers.get(name, (None, "ConnectError: refused"))
+    with patch.object(p, "_fetch_provider_models", fetch):
+        asyncio.run(p.refresh_served())
+
+
+def test_models_of_a_dse_host_that_stays_down_are_dropped_until_it_returns():
+    from unittest.mock import patch
+    p = _reload(PROXY_KEY="testkey", NIMBUS_API_KEY="k", NRP_API_KEY="k")
+    clock = [1000.0]
+    up = {"nrp": (["deepseek-v4-flash"], None), "nimbus": (["qwen4-35b-a3b"], None),
+          "nimbus2": (["deepseek-v41-flash-1214"], None)}
+    down = {"nimbus": up["nimbus"], "nrp": (None, "HTTPStatusError: 503"),
+            "nimbus2": (None, "HTTPStatusError: 503")}
+    listed = lambda: {m["id"] for m in p.tier_model_list("dse")}
+    with patch.object(p.time, "monotonic", lambda: clock[0]):
+        p.SERVED.clear()
+        _poll(p, up)
+        assert listed() == {"qwen4-nimbus", "deepseek-nimbus"}
+        _poll(p, down)
+        clock[0] += p._HOST_DOWN_SECONDS - 1
+        _poll(p, down)
+        assert "deepseek-nimbus" in listed()          # a short gap keeps the last list
+        clock[0] += 1
+        _poll(p, down)
+        assert listed() == {"qwen4-nimbus"}
+        assert not p.model_available("deepseek-nimbus", p.get_provider_for_model("deepseek-nimbus")[0])
+        # NRP is not a group host: it keeps its last list.
+        assert p.served_ids("nrp") == {"deepseek-v4-flash"}
+        _poll(p, up)
+        assert listed() == {"qwen4-nimbus", "deepseek-nimbus"}
+        # The clock starts afresh after an answer.
+        _poll(p, down)
+        assert "deepseek-nimbus" in listed()
+
+
+def test_a_dse_host_that_only_times_out_is_not_counted_as_down():
+    from unittest.mock import patch
+    p = _reload(PROXY_KEY="testkey", NIMBUS_API_KEY="k")
+    clock = [1000.0]
+    with patch.object(p.time, "monotonic", lambda: clock[0]):
+        p.SERVED.clear()
+        _poll(p, {"nimbus": (["qwen4-35b-a3b"], None)})
+        for _ in range(3):
+            clock[0] += p._HOST_DOWN_SECONDS
+            _poll(p, {"nimbus": (None, "ReadTimeout: ")})
+        assert p.served_ids("nimbus") == {"qwen4-nimbus"}
+
+
+def test_decision_models_are_neither_listed_nor_chat_routable():
+    p = _reload(PROXY_KEY="testkey", NIMBUS_API_KEY="k")
+    p.SERVED.clear()
+    _poll(p, {"nimbus": (["qwen4-35b-a3b"], None), "nimbus3": (["nemotron-3.5-decision"], None)})
+    assert p.served_ids("nimbus3") == frozenset()
+    del p.TIERS["test-any"]
+    p.PRIMARY_KEY_TIER = "public"
+    for tier in p.TIERS:
+        assert "nemotron-3.5-decision" not in {m["id"] for m in p.tier_model_list(tier)}, tier
+        assert not p.model_in_tier("nemotron-3.5-decision", tier), tier
+    from fastapi.testclient import TestClient
+    r = TestClient(p.app).post("/v1/chat/completions", headers={"Authorization": "Bearer testkey"},
+                               json={"model": "nemotron-3.5-decision",
+                                     "messages": [{"role": "user", "content": "hi"}]})
+    assert r.status_code == 403
