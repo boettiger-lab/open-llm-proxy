@@ -776,6 +776,9 @@ PROVIDERS = {
 # are treated as available, as before discovery existed.
 SERVED: dict = {}
 _DISCOVERY_INTERVAL = float(os.getenv("DISCOVERY_INTERVAL_SECONDS", "60"))
+# How long a provider-group host (our DSE servers) may fail to give its model
+# list before it counts as serving nothing. Shorter gaps keep the last list.
+_HOST_DOWN_SECONDS = float(os.getenv("DISCOVERY_HOST_DOWN_SECONDS", "300"))
 
 
 def served_ids(provider_name: str):
@@ -2580,7 +2583,10 @@ async def _fetch_provider_models(cfg: dict, client, context: dict = None,
 async def refresh_served() -> None:
     """Poll every provider with `discover_models` (and a key) for what it serves
     now (#194). Never raises; a provider that doesn't answer keeps its last
-    answer, or stays unknown."""
+    answer, or stays unknown. A provider-group host that has failed for
+    `_HOST_DOWN_SECONDS` serves nothing until it answers again, so its models
+    aren't offered while it is stood down. Other providers are exempt: NRP's
+    gateway can answer chats while its model list fails."""
     names = [n for n, c in PROVIDERS.items() if c.get("discover_models") and c.get("api_key")]
     if not names:
         return
@@ -2603,6 +2609,15 @@ async def refresh_served() -> None:
                       flush=True)
             if previous is not None:
                 previous["error"] = error
+                # A read timeout may be a busy host, so it isn't counted as down.
+                if not PROVIDERS[name].get("group") or error.startswith("ReadTimeout"):
+                    previous.pop("down_since", None)
+                    continue
+                since = previous.setdefault("down_since", time.monotonic())
+                if previous["ids"] and time.monotonic() - since >= _HOST_DOWN_SECONDS:
+                    print(f"⚠️  {name}: no model list for {_HOST_DOWN_SECONDS:g}s; treating it as "
+                          f"down and no longer listing {', '.join(sorted(previous['ids']))}", flush=True)
+                    previous.update(ids=frozenset(), context={}, reasoning={})
             continue
         reverse = {up: mine for mine, up in PROVIDERS[name].get("model_aliases", {}).items()}
         ids = frozenset(reverse.get(mid, mid) for mid in ids)
