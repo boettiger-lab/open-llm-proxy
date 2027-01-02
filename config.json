@@ -155,6 +155,7 @@
       },
       "api_key_env": "NIMBUS_API_KEY",
       "discover_models": true,
+      "decision_models": ["nemotron-3.5-decision"],
       "models": [
         "gemma4",
         "muse-glimmer-1.5"

@@ -4145,3 +4145,20 @@ def test_a_dse_host_that_only_times_out_is_not_counted_as_down():
             clock[0] += p._HOST_DOWN_SECONDS
             _poll(p, {"nimbus": (None, "ReadTimeout: ")})
         assert p.served_ids("nimbus") == {"qwen4-nimbus"}
+
+
+def test_decision_models_are_neither_listed_nor_chat_routable():
+    p = _reload(PROXY_KEY="testkey", NIMBUS_API_KEY="k")
+    p.SERVED.clear()
+    _poll(p, {"nimbus": (["qwen4-35b-a3b"], None), "nimbus3": (["nemotron-3.5-decision"], None)})
+    assert p.served_ids("nimbus3") == frozenset()
+    del p.TIERS["test-any"]
+    p.PRIMARY_KEY_TIER = "public"
+    for tier in p.TIERS:
+        assert "nemotron-3.5-decision" not in {m["id"] for m in p.tier_model_list(tier)}, tier
+        assert not p.model_in_tier("nemotron-3.5-decision", tier), tier
+    from fastapi.testclient import TestClient
+    r = TestClient(p.app).post("/v1/chat/completions", headers={"Authorization": "Bearer testkey"},
+                               json={"model": "nemotron-3.5-decision",
+                                     "messages": [{"role": "user", "content": "hi"}]})
+    assert r.status_code == 403

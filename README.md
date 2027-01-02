@@ -143,6 +143,7 @@ The proxy keeps curated model lists in `config.json`, one per tier: public apps,
     "thinking_models": { "qwen4-nimbus": "enable_thinking" }
   }
   ```
+- **Decision models are not chat models.** A provider's `decision_models` lists the upstream ids of models that answer `/v1/systemone` with a probability for each option, such as `nemotron-3.5-decision`. Discovery leaves them out, so no tier lists them and a chat call for one gets a **403**. The proxy has no route to `/v1/systemone` yet.
 - **Settings.** A new DSE model whose server advertises its reasoning efforts needs no entry: discovery reads its levels (#252). One with a thinking switch, or levels its server does not advertise or advertises wrongly, gets one entry under `dse`. Either kind gets a label in the `models` map. A model without either still routes, from discovery alone. A new DSE node is one line in `endpoints`.
 
 **Output caps.** Paid providers also cap output tokens (#150). `default_max_tokens` is sent when the client sends no `max_tokens`, and `max_tokens_ceiling` clamps a larger client value. Both are set per provider (32,768 on `openrouter` and `anthropic`). They are not set on NRP or nimbus, because vLLM rejects a request whose prompt plus `max_tokens` exceeds the model's context.

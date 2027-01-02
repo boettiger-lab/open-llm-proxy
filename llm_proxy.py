@@ -712,6 +712,10 @@ def build_provider_entry(provider_config: dict) -> dict:
         # (#194). Only for providers that serve a short list of their own, like
         # NRP and our vLLMs; never for an aggregator such as OpenRouter.
         "discover_models": bool(provider_config.get("discover_models")),
+        # Upstream ids of decision models this provider may serve. They answer
+        # /v1/systemone, not chat, so discovery leaves them out: they are never
+        # listed or routed as chat models.
+        "decision_models": frozenset(provider_config.get("decision_models") or ()),
         # What the upstream speaks (#207). "chat_completions" (default) is every
         # LLM provider. "audio_transcriptions" is an OpenAI-style speech-to-text
         # server (speaches/whisper): the proxy takes the audio out of a chat
@@ -2620,7 +2624,8 @@ async def refresh_served() -> None:
                     previous.update(ids=frozenset(), context={}, reasoning={})
             continue
         reverse = {up: mine for mine, up in PROVIDERS[name].get("model_aliases", {}).items()}
-        ids = frozenset(reverse.get(mid, mid) for mid in ids)
+        ids = frozenset(reverse.get(mid, mid) for mid in ids
+                        if mid not in PROVIDERS[name]["decision_models"])
         reasoning = {reverse.get(mid, mid): t for mid, t in reasonings[name].items()}
         if previous is None or previous["ids"] != ids:
             print(f"🔎 {name} serves: {', '.join(sorted(ids)) or 'nothing'}", flush=True)

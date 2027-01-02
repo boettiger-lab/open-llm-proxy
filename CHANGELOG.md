@@ -34,6 +34,9 @@ See [Releases](README.md#releases) for how a release is cut.
   CronJob manifests against a bucket on disk.
 
 ### Changed
+- **`nemotron-3.5-decision` is no longer offered as a chat model.** It is a decision model whose chat
+  endpoint returns nonsense, and apps listed it because they take whatever a DSE host serves. The
+  new `decision_models` list on a provider keeps such models out of discovery; a chat call gets a 403.
 - **Models on a DSE host that is down are no longer listed.** After five minutes without a model
   list (`DISCOVERY_HOST_DOWN_SECONDS`), the host counts as serving nothing until it answers again.
   Before, its last list was kept for as long as the pod ran, so apps kept offering models that
