@@ -9,6 +9,9 @@ See [Releases](README.md#releases) for how a release is cut.
 ## [Unreleased]
 
 ### Added
+- **A `replay_reasoning` setting, on for NRP `deepseek-v4-flash` (#274).** `GET /v1/models` lists it on
+  every tier that offers the model. glen-harness then sends the model its own reasoning back within
+  a turn, which cut its tool calls in benchmarks. Clients that do not know the setting ignore it.
 - **Signed-in `schmidtdse` apps can use their own key (#266).** `schmidtdse/make-secrets.sh` also
   issues the geo-query tokens of bosl-high-seas-private, cacao-internal, coasts, tpl-internal and
   wallacea-internal as client keys, so the logs and budgets show the app and not the namespace. The

@@ -1041,6 +1041,10 @@ MODEL_SETTING_KEYS = {
     "reasoning_level",
     "label", "temperature", "top_p", "seed", "max_tokens", "llm_timeout_seconds",
     "reasoning_toggle", "reasoning_default", "prompt_cache",
+    # true: the client sends each assistant message of the current turn back with
+    # the `reasoning` it arrived with (#274). The proxy forwards it as it does any
+    # message field. Only for models measured to do better with it.
+    "replay_reasoning",
     # The model's default reasoning level (#214), one of REASONING_LEVELS. The
     # proxy applies it when a client sends no reasoning field, and lists it in
     # `settings` only where the listed route can translate it.

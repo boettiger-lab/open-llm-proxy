@@ -4162,3 +4162,31 @@ def test_decision_models_are_neither_listed_nor_chat_routable():
                                json={"model": "nemotron-3.5-decision",
                                      "messages": [{"role": "user", "content": "hi"}]})
     assert r.status_code == 403
+
+
+def test_replay_reasoning_is_listed_only_for_nrp_deepseek():
+    """#274: every tier that lists NRP deepseek-v4-flash says so; no other model."""
+    p = _reload(PROXY_KEY="testkey")
+    p.SERVED.clear()
+    offering = set()
+    for tier in p.TIERS:
+        for m in p.tier_model_list(tier):
+            replay = m.get("settings", {}).get("replay_reasoning")
+            if m["id"] == "deepseek-v4-flash":
+                assert replay is True and m["provider"] == "nrp"
+                offering.add(tier)
+            else:
+                assert replay is None, m["id"]
+    assert offering == {"public", "private", "bosl-public", "bosl-private", "benchmark-free"}
+
+
+def test_assistant_reasoning_is_forwarded_unchanged():
+    p = _reload(PROXY_KEY="testkey")
+    messages = [{"role": "user", "content": "hi"},
+                {"role": "assistant", "content": None, "reasoning": "First, look.\n",
+                 "tool_calls": [{"id": "1", "type": "function",
+                                 "function": {"name": "f", "arguments": "{}"}}]},
+                {"role": "tool", "tool_call_id": "1", "content": "ok"}]
+    req = p.ChatRequest(model="deepseek-v4-flash", messages=json.loads(json.dumps(messages)))
+    _, _, payload = p.build_upstream_call(req, "nrp", p.PROVIDERS["nrp"], "deepseek-v4-flash")
+    assert payload["messages"] == messages
