@@ -49,16 +49,11 @@ glen-ops mints the bucket and two Secrets in `schmidtdse`: `rustfs-logs-write`
 `AWS_SECRET_ACCESS_KEY`, `AWS_S3_ENDPOINT` and `BUCKET`. Rotating one means
 re-minting it and restarting the proxy; nothing else in the lab shares it.
 
-## Weekly reset
+## Permanent Deployments
 
-NRP culls Deployments in `schmidtdse` after two weeks. glen-ops' Sunday
-`schmidtdse-refresh` job deletes the two Deployments by name and re-applies the
-render (CronJobs are not culled, so they are only re-applied):
-
-```bash
-kubectl -n schmidtdse delete deploy open-llm-proxy open-llm-proxy-redis --ignore-not-found
-kubectl kustomize --load-restrictor LoadRestrictionsNone schmidtdse | kubectl -n schmidtdse apply -f -
-```
+`schmidtdse` has been on NRP's exception list since 2026-12-28, so its Deployments
+are not deleted after two weeks. The Sunday `schmidtdse-refresh` job that used to
+recreate them is gone.
 
 ## Deploy
 
